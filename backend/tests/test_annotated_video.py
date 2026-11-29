@@ -42,6 +42,11 @@ class AnnotatedVideoTests(unittest.TestCase):
             output = root / "outputs" / f"{video_id}.mp4"
             self.assertEqual(url, f"/api/v1/assessments/annotated-videos/{video_id}")
             self.assertTrue(output.is_file())
+            encoded = output.read_bytes()
+            self.assertIn(b"ftyp", encoded[:32])
+            self.assertIn(b"avc1", encoded)
+            self.assertIn(b"avcC", encoded)
+            self.assertNotIn(b"mp4v", encoded)
             capture = cv2.VideoCapture(str(output))
             count = 0
             while capture.read()[0]:

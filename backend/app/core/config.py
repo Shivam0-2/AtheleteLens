@@ -31,6 +31,40 @@ class Settings:
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
     assessment_database_path: Path = DEFAULT_ASSESSMENT_DATABASE_PATH
     database_url: str | None = None
+    otp_hmac_secret: str | None = None
+    brevo_api_key: str | None = None
+    brevo_sender_email: str | None = None
+    brevo_sender_name: str = "AthleteLens"
+    otp_expiry_seconds: int = 300
+    otp_resend_cooldown_seconds: int = 60
+    otp_max_attempts: int = 5
+    session_expiry_seconds: int = 86400
+    session_cookie_name: str = "athletelens_session"
+    session_cookie_secure: bool = True
+    session_cookie_httponly: bool = True
+    session_cookie_samesite: str = "lax"
+
+
+def _positive_int(name: str, default: int) -> int:
+    try:
+        result = int(os.getenv(name, str(default)))
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a positive integer") from exc
+    if result < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return result
+
+
+def _boolean(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    normalized = raw.strip().casefold()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean")
 
 
 def get_settings() -> Settings:
@@ -80,4 +114,40 @@ def get_settings() -> Settings:
         "ATHLETELENS_ASSESSMENT_DATABASE", str(DEFAULT_ASSESSMENT_DATABASE_PATH)
     )).expanduser()
     database_url = os.getenv("DATABASE_URL")
-    return Settings(model_path, max_upload_size, output_dir, origins, database_path, database_url)
+    otp_hmac_secret = os.getenv("ATHLETELENS_OTP_HMAC_SECRET")
+    cookie_name = os.getenv("ATHLETELENS_SESSION_COOKIE_NAME", "athletelens_session").strip()
+    if (not cookie_name or not cookie_name.isascii() or len(cookie_name) > 64
+            or not all(c.isalnum() or c in "_-" for c in cookie_name)):
+        raise ValueError("ATHLETELENS_SESSION_COOKIE_NAME must be a valid short cookie name")
+    cookie_samesite = os.getenv("ATHLETELENS_SESSION_COOKIE_SAMESITE", "lax").strip().casefold()
+    if cookie_samesite not in {"lax", "strict", "none"}:
+        raise ValueError("ATHLETELENS_SESSION_COOKIE_SAMESITE must be lax, strict, or none")
+    cookie_secure = _boolean("ATHLETELENS_SESSION_COOKIE_SECURE", True)
+    cookie_httponly = _boolean("ATHLETELENS_SESSION_COOKIE_HTTPONLY", True)
+    if not cookie_httponly:
+        raise ValueError("AthleteLens session cookies must be HttpOnly")
+    if cookie_samesite == "none" and not cookie_secure:
+        raise ValueError("SameSite=None requires a Secure session cookie")
+    api_key = os.getenv("BREVO_API_KEY")
+    sender_email = os.getenv("BREVO_SENDER_EMAIL")
+    sender_name = os.getenv("BREVO_SENDER_NAME", "AthleteLens")
+    return Settings(
+        pose_model_path=model_path,
+        max_upload_size_bytes=max_upload_size,
+        annotated_video_dir=output_dir,
+        cors_origins=origins,
+        assessment_database_path=database_path,
+        database_url=database_url,
+        otp_hmac_secret=otp_hmac_secret,
+        brevo_api_key=api_key.strip() if api_key and api_key.strip() else None,
+        brevo_sender_email=sender_email.strip() if sender_email and sender_email.strip() else None,
+        brevo_sender_name=sender_name.strip() or "AthleteLens",
+        otp_expiry_seconds=_positive_int("ATHLETELENS_OTP_EXPIRY_SECONDS", 300),
+        otp_resend_cooldown_seconds=_positive_int("ATHLETELENS_OTP_RESEND_COOLDOWN_SECONDS", 60),
+        otp_max_attempts=_positive_int("ATHLETELENS_OTP_MAX_ATTEMPTS", 5),
+        session_expiry_seconds=_positive_int("ATHLETELENS_SESSION_EXPIRY_SECONDS", 86400),
+        session_cookie_name=cookie_name,
+        session_cookie_secure=cookie_secure,
+        session_cookie_httponly=cookie_httponly,
+        session_cookie_samesite=cookie_samesite,
+    )

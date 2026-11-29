@@ -5,9 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from sqlalchemy import Engine, create_engine
+from collections.abc import Generator
+
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 
 
 def database_url_for(settings: Settings) -> str:
@@ -43,3 +45,14 @@ def create_database_engine(database_url: str) -> Engine:
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def get_db_session() -> Generator[Session, None, None]:
+    """Yield one request-scoped SQLAlchemy session using the configured database."""
+    settings = get_settings()
+    engine = create_database_engine(database_url_for(settings))
+    try:
+        with create_session_factory(engine)() as session:
+            yield session
+    finally:
+        engine.dispose()

@@ -65,6 +65,66 @@ class DatabaseDotenvConfigurationTests(unittest.TestCase):
             engine.dispose()
         self.assertEqual(captured.get("connect_timeout"), 8)
 
+    def test_otp_digest_secret_is_loaded_from_the_backend_environment_file(self) -> None:
+        self.env_file.write_text("ATHLETELENS_OTP_HMAC_SECRET=test-only-placeholder\n", encoding="utf-8")
+        with (
+            patch.object(config, "BACKEND_ENV_FILE", self.env_file),
+            patch.dict(os.environ, {}, clear=True),
+        ):
+            settings = config.get_settings()
+        self.assertEqual(settings.otp_hmac_secret, "test-only-placeholder")
+
+    def test_auth_cookie_and_otp_settings_load_and_validate(self) -> None:
+        self.env_file.write_text(
+            "ATHLETELENS_OTP_EXPIRY_SECONDS=240\n"
+            "ATHLETELENS_OTP_RESEND_COOLDOWN_SECONDS=45\n"
+            "ATHLETELENS_OTP_MAX_ATTEMPTS=4\n"
+            "ATHLETELENS_SESSION_EXPIRY_SECONDS=7200\n"
+            "ATHLETELENS_SESSION_COOKIE_NAME=test_session\n"
+            "ATHLETELENS_SESSION_COOKIE_SECURE=false\n"
+            "ATHLETELENS_SESSION_COOKIE_HTTPONLY=true\n"
+            "ATHLETELENS_SESSION_COOKIE_SAMESITE=lax\n"
+            "BREVO_API_KEY=test-placeholder\n"
+            "BREVO_SENDER_EMAIL=verified@example.com\n",
+            encoding="utf-8",
+        )
+        with (
+            patch.object(config, "BACKEND_ENV_FILE", self.env_file),
+            patch.dict(os.environ, {}, clear=True),
+        ):
+            settings = config.get_settings()
+        self.assertEqual(settings.otp_expiry_seconds, 240)
+        self.assertEqual(settings.otp_resend_cooldown_seconds, 45)
+        self.assertEqual(settings.otp_max_attempts, 4)
+        self.assertEqual(settings.session_expiry_seconds, 7200)
+        self.assertEqual(settings.session_cookie_name, "test_session")
+        self.assertFalse(settings.session_cookie_secure)
+        self.assertTrue(settings.session_cookie_httponly)
+        self.assertEqual(settings.session_cookie_samesite, "lax")
+
+    def test_insecure_cookie_options_are_rejected(self) -> None:
+        self.env_file.write_text(
+            "ATHLETELENS_SESSION_COOKIE_HTTPONLY=false\n"
+            "ATHLETELENS_SESSION_COOKIE_SECURE=false\n"
+            "ATHLETELENS_SESSION_COOKIE_SAMESITE=none\n",
+            encoding="utf-8",
+        )
+        with (
+            patch.object(config, "BACKEND_ENV_FILE", self.env_file),
+            patch.dict(os.environ, {}, clear=True),
+            self.assertRaises(ValueError),
+        ):
+            config.get_settings()
+
+    def test_non_ascii_cookie_name_is_rejected(self) -> None:
+        self.env_file.write_text("ATHLETELENS_SESSION_COOKIE_NAME=sessión\n", encoding="utf-8")
+        with (
+            patch.object(config, "BACKEND_ENV_FILE", self.env_file),
+            patch.dict(os.environ, {}, clear=True),
+            self.assertRaises(ValueError),
+        ):
+            config.get_settings()
+
 
 if __name__ == "__main__":
     unittest.main()

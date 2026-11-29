@@ -42,6 +42,7 @@ export function ResultsPage() {
   const state = location.state as ResultsLocationState | null
   const [serverRecord, setServerRecord] = useState<AssessmentRecord | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
+  const [videoLoadError, setVideoLoadError] = useState(false)
   const isServerRecordId = Boolean(routeRecordId && /^[a-f0-9]{32}$/.test(routeRecordId))
   useEffect(() => {
     if (!routeRecordId || !isServerRecordId || state?.response || !session) return
@@ -57,6 +58,7 @@ export function ResultsPage() {
         ? null
         : readAssessments().find((item) => item.submittedBy === session?.role) ?? null
   const response = state?.response ?? serverRecord?.response ?? stored?.response
+  useEffect(() => setVideoLoadError(false), [response?.annotated_video_url])
 
   if (!response) return <div className="page-stack">
     <section className="page-intro"><span className="eyebrow">ASSESSMENT OUTPUT</span><h2>Results</h2><p>Results display the data returned by the FastAPI assessment service.</p></section>
@@ -125,7 +127,9 @@ export function ResultsPage() {
 
     <section className="content-panel annotated-video-panel"><div className="panel-heading"><div><span className="eyebrow">FRAME-BY-FRAME VISUALIZATION</span><h3>Annotated video</h3></div><FileVideo2 size={17} /></div>
       {response.annotated_video_available && response.annotated_video_url
-        ? <><video className="annotated-video-player" controls playsInline preload="metadata" aria-label={`${exercise?.name ?? 'Assessment'} annotated video`}><source src={resolveApiUrl(response.annotated_video_url)} type="video/mp4" />Your browser does not support MP4 playback.</video><p className="annotated-video-caption">Pose overlays and event labels are generated from this assessment’s measured landmarks and detector events.</p></>
+        ? videoLoadError
+          ? <div className="inline-note" role="alert"><FileSearch size={15} /><span>The annotated video could not be played in this browser. <a href={resolveApiUrl(response.annotated_video_url)} target="_blank" rel="noreferrer">Open the video directly</a> or try downloading it.</span></div>
+          : <><video key={response.annotated_video_url} className="annotated-video-player" controls playsInline preload="metadata" aria-label={`${exercise?.name ?? 'Assessment'} annotated video`} onError={() => setVideoLoadError(true)}><source src={resolveApiUrl(response.annotated_video_url)} type="video/mp4" />Your browser does not support MP4 playback.</video><p className="annotated-video-caption">Pose overlays and event labels are generated from this assessment’s measured landmarks and detector events.</p></>
         : <div className="inline-note"><FileSearch size={15} /><span>Annotated video unavailable for this response. No video is presented unless the server generated and verified an output file.</span></div>}
     </section>
 

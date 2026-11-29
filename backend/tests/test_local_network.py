@@ -22,11 +22,11 @@ class LocalNetworkConfigurationTests(unittest.TestCase):
             ("http://localhost:5173", "http://192.168.1.25:5173"),
         )
 
-    def test_fastapi_cors_middleware_allows_local_desktop_origins_without_credentials(self):
+    def test_fastapi_cors_middleware_allows_local_desktop_origins_with_credentials(self):
         middleware = next(item for item in app.user_middleware if item.cls is CORSMiddleware)
         self.assertIn("http://localhost:5173", middleware.kwargs["allow_origins"])
         self.assertIn("http://127.0.0.1:5173", middleware.kwargs["allow_origins"])
-        self.assertFalse(middleware.kwargs["allow_credentials"])
+        self.assertTrue(middleware.kwargs["allow_credentials"])
 
     def test_cors_configuration_rejects_wildcard_and_non_origin_urls(self):
         for configured in ("*", "https://*.example.com", "https://example.com/path", "file:///tmp"):

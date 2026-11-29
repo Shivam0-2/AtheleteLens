@@ -31,13 +31,17 @@ def create_annotated_video(
         import cv2
     except ImportError as exc:
         raise AnnotatedVideoError("OpenCV is unavailable for video export") from exc
+    try:
+        import imageio_ffmpeg
+    except ImportError as exc:
+        raise AnnotatedVideoError("H.264 video encoding dependency is unavailable") from exc
 
     root = Path(output_dir).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
     video_id = uuid.uuid4().hex
     final_path = root / f"{video_id}.mp4"
     temporary_path = root / f".{video_id}.partial.mp4"
-    capture = writer = None
+    capture = encoder = None
     decoded_count = 0
     try:
         capture, metadata = open_video(source_path, cv2)
@@ -45,21 +49,29 @@ def create_annotated_video(
             raise AnnotatedVideoError("Source video dimensions changed during processing")
         if not math.isclose(metadata.fps, expected_fps, rel_tol=0.01, abs_tol=0.05):
             raise AnnotatedVideoError("Source video FPS changed during processing")
-        writer = cv2.VideoWriter(
+        if metadata.width % 2 or metadata.height % 2:
+            raise AnnotatedVideoError(
+                "Browser-compatible H.264 output requires even video dimensions"
+            )
+        encoder = imageio_ffmpeg.write_frames(
             str(temporary_path),
-            cv2.VideoWriter_fourcc(*"mp4v"),
-            metadata.fps,
-            (metadata.width, metadata.height),
+            size=(metadata.width, metadata.height),
+            pix_fmt_in="rgb24",
+            pix_fmt_out="yuv420p",
+            fps=metadata.fps,
+            quality=8,
+            codec="libx264",
+            macro_block_size=1,
+            output_params=["-movflags", "+faststart"],
         )
-        if not writer.isOpened():
-            raise AnnotatedVideoError("OpenCV could not initialize the MP4 writer")
+        encoder.send(None)
         for frame_number, frame in iter_video_frames(capture):
             poses = pose_frames[frame_number] if frame_number < len(pose_frames) else []
             lines = annotation_lines[frame_number] if frame_number < len(annotation_lines) else []
             if not poses and "Pose not detected" not in lines:
                 lines = [*lines, "Pose not detected"]
             draw_assessment_overlay(frame, poses, lines, cv2)
-            writer.write(frame)
+            encoder.send(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB).tobytes())
             decoded_count += 1
         if decoded_count == 0 or decoded_count != len(pose_frames):
             raise AnnotatedVideoError("The source frame count changed during annotation")
@@ -68,8 +80,8 @@ def create_annotated_video(
     except Exception as exc:
         raise AnnotatedVideoError(f"Could not annotate source video ({type(exc).__name__})") from exc
     finally:
-        if writer is not None:
-            writer.release()
+        if encoder is not None:
+            encoder.close()
         if capture is not None:
             capture.release()
 
