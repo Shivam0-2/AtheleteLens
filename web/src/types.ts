@@ -74,6 +74,50 @@ export interface ProtocolAssessmentResponse extends BaseAssessmentResponse {
 
 export type AssessmentResponse = PushUpAssessmentResponse | ProtocolAssessmentResponse
 
+export interface AthleteProfile {
+  full_name: string
+  date_of_birth: string | null
+  gender: string | null
+  height_cm: string | number | null
+  weight_kg: string | number | null
+  dominant_hand: string | null
+  fitness_experience_level: string | null
+  primary_sport: string | null
+  secondary_sport: string | null
+  playing_position: string | null
+  years_of_experience: number | null
+  training_frequency: string | null
+  fitness_goals: string[] | null
+  profile_photo_url: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AthleteProfileUpdate {
+  full_name: string
+  date_of_birth: string | null
+  gender: string | null
+  height_cm: number | null
+  weight_kg: number | null
+  dominant_hand: string | null
+  fitness_experience_level: string | null
+  primary_sport: string | null
+  secondary_sport: string | null
+  playing_position: string | null
+  years_of_experience: number | null
+  training_frequency: string | null
+  fitness_goals: string[] | null
+  profile_photo_url: string | null
+}
+
+export interface AthleteProfileCompletion {
+  completion_percentage: number
+  completed_fields: string[]
+  missing_required_fields: string[]
+  missing_recommended_fields: string[]
+  is_complete: boolean
+}
+
 export interface AssessmentRecord {
   assessment_id: string
   athlete_id: string
@@ -84,6 +128,63 @@ export interface AssessmentRecord {
   algorithm_version: string | null
   annotated_video_id: string | null
   annotated_video_url: string | null
+}
+
+export interface AdminAthlete {
+  athlete_id: string
+  email: string
+  full_name: string | null
+  registered_at: string
+  is_active: boolean
+  profile_completion_status: 'complete' | 'incomplete'
+  profile_completion_percentage: number
+  primary_sport: string | null
+  assessment_count: number
+}
+
+export interface AdminAssessmentItem {
+  assessment_id: string
+  athlete_id: string | null
+  athlete_email: string | null
+  athlete_name: string | null
+  exercise_type: string
+  submitted_at: string
+  processing_status: string | null
+  accepted_count: number | null
+  rejected_count: number | null
+  pose_detection_percentage: number | null
+  measurement_coverage_percentage: number | null
+  warnings: string[]
+  calibration: Record<string, unknown> | null
+  annotated_video_url: string | null
+}
+
+export interface AdminPage<T> {
+  items: T[]
+  page: number
+  page_size: number
+  total: number
+}
+
+export interface AdminOverview {
+  total_athletes: number
+  total_assessments: number
+  assessment_breakdown: Array<{ exercise_type: string; count: number }>
+  recent_assessments: AdminAssessmentItem[]
+  recently_registered_athletes: AdminAthlete[]
+  system_status: { api: 'available'; database: 'available'; pose_model: 'available' | 'unavailable' }
+}
+
+export interface AdminAthleteDetail {
+  athlete: AdminAthlete
+  profile: Record<string, unknown> | null
+}
+
+export interface AdminAssessmentDetail extends Omit<AssessmentRecord, 'athlete_id'> {
+  athlete_id: string | null
+  athlete_email: string | null
+  athlete_name: string | null
+  response: AssessmentResponse
 }
 
 export interface RequestError {

@@ -8,6 +8,7 @@ import { Breadcrumbs, PageContainer } from './layout/PageContainer'
 
 const titles: Record<string, { title: string; eyebrow?: string }> = {
   '/dashboard': { title: 'Your performance overview' },
+  '/profile': { title: 'Your athlete profile' },
   '/exercises': { title: 'Assessment library' },
   '/results': { title: 'Assessment results' },
 }
@@ -30,8 +31,8 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
     }
   }
 
-  const isFoundationScreen = admin || location.pathname === '/dashboard'
-  const crumb = admin ? 'Admin diagnostics' : location.pathname === '/dashboard' ? 'Overview' : location.pathname.startsWith('/results') ? 'Results' : location.pathname.startsWith('/assessments') ? 'Assessment' : 'Assessments'
+  const isFoundationScreen = admin || location.pathname === '/dashboard' || location.pathname === '/profile'
+  const crumb = admin ? location.pathname.startsWith('/admin/athletes') ? 'Athletes' : location.pathname.startsWith('/admin/assessments') ? 'Assessments' : location.pathname === '/admin/diagnostics' ? 'Diagnostics' : 'Overview' : location.pathname === '/dashboard' ? 'Overview' : location.pathname === '/profile' ? 'Profile' : location.pathname.startsWith('/results') ? 'Results' : location.pathname.startsWith('/assessments') ? 'Assessment' : 'Assessments'
   return (
     <div className={`app-layout foundation-shell ${admin ? 'admin-layout' : 'athlete-layout'}`}>
       <Sidebar admin={admin} open={menuOpen} onNavigate={() => setMenuOpen(false)} />
@@ -41,7 +42,7 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
         {admin && <div className="admin-banner"><ShieldCheck size={16} /> Administrator access is verified by the backend for each protected request.</div>}
         {logoutError && <div className="form-error logout-error" role="alert">{logoutError}</div>}
         <PageContainer className={`page-content ${isFoundationScreen ? '' : 'page-content--legacy'}`}>
-          <Breadcrumbs items={[{ label: admin ? 'Admin' : 'Athlete workspace', href: admin ? '/admin/diagnostics' : '/dashboard' }, { label: crumb }]} />
+          <Breadcrumbs items={[{ label: admin ? 'Admin' : 'Athlete workspace', href: admin ? '/admin' : '/dashboard' }, { label: crumb }]} />
           <Outlet />
         </PageContainer>
       </main>

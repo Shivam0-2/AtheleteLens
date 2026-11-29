@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom'
 import { ExerciseCard } from '../components/ExerciseCard'
 import { exercises } from '../data/exercises'
 import { useAuth } from '../auth/AuthContext'
-import { getAthleteAssessmentHistory } from '../api/client'
+import { getAthleteAssessmentHistory, getAthleteProfileCompletion } from '../api/client'
 import type { AssessmentRecord } from '../types'
+import type { AthleteProfileCompletion } from '../types'
 import { Badge } from '../components/ui/Badge'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/States'
@@ -29,13 +30,16 @@ export function DashboardPage() {
   const { user } = useAuth()
   const [history, setHistory] = useState<AssessmentRecord[]>([])
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [profileCompletion, setProfileCompletion] = useState<AthleteProfileCompletion | null>(null)
   useEffect(() => {
     getAthleteAssessmentHistory().then(setHistory).catch((error: unknown) => {
       setHistoryError(error instanceof Error ? error.message : 'Assessment history is unavailable.')
     })
+    getAthleteProfileCompletion().then(setProfileCompletion).catch(() => {})
   }, [])
   return <div className="page-stack foundation-dashboard">
     <PageHeading eyebrow="ATHLETE WORKSPACE" title={`Welcome${user?.email ? `, ${user.email.split('@')[0]}` : ''}`} description="A considered view of your movement assessments and recorded results." actions={<Badge tone="warning">Preliminary research prototype</Badge>} />
+    {profileCompletion && <Card className="dashboard-profile-card"><div><span className="page-eyebrow">YOUR PROFILE</span><strong>{profileCompletion.completion_percentage}% complete</strong><span>{profileCompletion.missing_recommended_fields.length ? 'Recommended details can still be added.' : 'Recommended profile details are filled in.'}</span></div><Link to="/profile" className="ui-text-link">Review profile <ArrowRight size={15} /></Link></Card>}
     <section className="dashboard-lead"><div className="dashboard-lead-copy"><span className="page-eyebrow">MOVEMENT, WITH CONTEXT</span><h2>Review the work.<br /><em>Understand the signal.</em></h2><p>Choose a protocol, submit a video, and review only the measurements returned by the assessment service.</p><Link to="/exercises" className="ui-button ui-button--primary ui-button--md">Explore assessments <ArrowRight size={16} /></Link></div><div className="dashboard-lead-note"><span>ASSESSMENT BATTERY</span><strong>Four movement protocols</strong><p>Push-ups · Curl-ups · Vertical jump · Broad jump</p><MoveUpRight size={22} aria-hidden="true" /></div></section>
     <div className="foundation-section-heading"><div><span className="page-eyebrow">ASSESSMENT BATTERY</span><h2>Choose a protocol</h2></div><Link to="/exercises" className="ui-text-link">View all <ArrowRight size={15} /></Link></div>
     <div className="exercise-grid">{exercises.map((exercise, index) => <ExerciseCard key={exercise.key} exercise={exercise} index={index} />)}</div>

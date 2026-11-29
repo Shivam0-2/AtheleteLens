@@ -22,6 +22,15 @@ export const API_ENDPOINTS = {
     me: `${API_BASE_URL}/v1/auth/me`,
     logout: `${API_BASE_URL}/v1/auth/logout`,
   },
+  athleteProfile: {
+    profile: `${API_BASE_URL}/v1/athlete/profile/`,
+    completion: `${API_BASE_URL}/v1/athlete/profile/completion`,
+  },
+  admin: {
+    overview: `${API_BASE_URL}/v1/admin/overview`,
+    athletes: `${API_BASE_URL}/v1/admin/athletes`,
+    assessments: `${API_BASE_URL}/v1/admin/assessments`,
+  },
   assessments: {
     pushups: `${API_BASE_URL}/v1/assessments/pushups`,
     curlups: `${API_BASE_URL}/v1/assessments/curlups`,

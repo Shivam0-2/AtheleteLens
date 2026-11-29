@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, ClipboardList, Dumbbell, Gauge, LayoutDashboard, Settings2, ShieldCheck } from 'lucide-react'
+import { Activity, ArrowUpRight, ClipboardList, Dumbbell, Gauge, LayoutDashboard, Settings2, ShieldCheck, Users } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 interface SidebarProps { admin?: boolean; open?: boolean; onNavigate?: () => void }
@@ -6,17 +6,21 @@ interface SidebarProps { admin?: boolean; open?: boolean; onNavigate?: () => voi
 export function Sidebar({ admin = false, open = false, onNavigate }: SidebarProps) {
   const links = admin
     ? [
+        { to: '/admin', label: 'Overview', icon: LayoutDashboard },
+        { to: '/admin/athletes', label: 'Athletes', icon: Users },
+        { to: '/admin/assessments', label: 'Assessments', icon: ClipboardList },
         { to: '/admin/diagnostics', label: 'Diagnostics', icon: Gauge },
       ]
     : [
         { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+        { to: '/profile', label: 'Profile', icon: Users },
         { to: '/exercises', label: 'Assessments', icon: Dumbbell },
         { to: '/results', label: 'Latest results', icon: ClipboardList },
       ]
 
   return (
     <aside id="primary-navigation" aria-label={admin ? 'Administrator navigation' : 'Athlete navigation'} className={`sidebar ${open ? 'sidebar-open' : ''}`}>
-      <NavLink to={admin ? '/admin/diagnostics' : '/dashboard'} className="brand" onClick={onNavigate}>
+      <NavLink to={admin ? '/admin' : '/dashboard'} className="brand" onClick={onNavigate}>
         <div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div>
         <div><strong>Athlete<span>Lens</span></strong><small>PERFORMANCE LAB</small></div>
       </NavLink>

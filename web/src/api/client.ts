@@ -1,5 +1,9 @@
 import { API_ENDPOINTS } from './config'
-import type { AssessmentRecord, AssessmentResponse, ExerciseKey } from '../types'
+import type {
+  AdminAssessmentDetail, AdminAssessmentItem, AdminAthlete, AdminAthleteDetail,
+  AdminOverview, AdminPage, AssessmentRecord, AssessmentResponse, AthleteProfile,
+  AthleteProfileCompletion, AthleteProfileUpdate, ExerciseKey,
+} from '../types'
 
 export interface AuthUser {
   id: string
@@ -204,6 +208,43 @@ export async function logoutSession(): Promise<void> {
   }
 }
 
+function isAthleteProfile(value: unknown): value is AthleteProfile {
+  if (!isRecord(value) || typeof value.full_name !== 'string'
+      || !(value.height_cm === null || typeof value.height_cm === 'number' || typeof value.height_cm === 'string')
+      || !(value.weight_kg === null || typeof value.weight_kg === 'number' || typeof value.weight_kg === 'string')
+      || !(value.years_of_experience === null || typeof value.years_of_experience === 'number')
+      || !(value.fitness_goals === null || isStringArray(value.fitness_goals))) return false
+  const textKeys = ['date_of_birth', 'gender', 'dominant_hand', 'fitness_experience_level', 'primary_sport', 'secondary_sport', 'playing_position', 'training_frequency', 'profile_photo_url', 'created_at', 'updated_at']
+  return textKeys.every((key) => value[key] === null || typeof value[key] === 'string')
+}
+
+export async function getAthleteProfile(): Promise<AthleteProfile> {
+  const response = await apiRequest(API_ENDPOINTS.athleteProfile.profile)
+  const payload = await readJson<unknown>(response, 'The athlete profile service returned invalid JSON.')
+  if (!isAthleteProfile(payload)) throw new ApiError('The athlete profile response did not match the expected API schema.', response.status, payload)
+  return payload
+}
+
+export async function getAthleteProfileCompletion(): Promise<AthleteProfileCompletion> {
+  const response = await apiRequest(API_ENDPOINTS.athleteProfile.completion)
+  const payload = await readJson<unknown>(response, 'The profile completion service returned invalid JSON.')
+  if (!isRecord(payload) || !isNumber(payload.completion_percentage) || typeof payload.is_complete !== 'boolean'
+      || !isStringArray(payload.completed_fields) || !isStringArray(payload.missing_required_fields)
+      || !isStringArray(payload.missing_recommended_fields)) {
+    throw new ApiError('The profile completion response did not match the expected API schema.', response.status, payload)
+  }
+  return payload as unknown as AthleteProfileCompletion
+}
+
+export async function updateAthleteProfile(profile: AthleteProfileUpdate): Promise<AthleteProfile> {
+  const response = await apiRequest(API_ENDPOINTS.athleteProfile.profile, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile),
+  })
+  const payload = await readJson<unknown>(response, 'The athlete profile service returned invalid JSON.')
+  if (!isAthleteProfile(payload)) throw new ApiError('The saved profile response did not match the expected API schema.', response.status, payload)
+  return payload
+}
+
 /** Upload one video and optional exercise configuration to its existing API route. */
 export async function submitAssessment(
   exercise: ExerciseKey,
@@ -281,4 +322,80 @@ export function getAdminAssessmentHistory(): Promise<AssessmentRecord[]> {
 export async function getAssessmentRecord(assessmentId: string): Promise<AssessmentRecord> {
   const response = await apiRequest(`${API_ENDPOINTS.assessments.history}/${encodeURIComponent(assessmentId)}`, {}, AssessmentApiError)
   return readJson<AssessmentRecord>(response, 'The assessment record response was invalid.', AssessmentApiError)
+}
+
+function adminUrl(path: string, values: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && String(value).trim() !== '') query.set(key, String(value))
+  }
+  return query.size ? `${path}?${query.toString()}` : path
+}
+
+async function adminJson<T>(url: string, errorText: string): Promise<T> {
+  const response = await apiRequest(url, {}, AssessmentApiError)
+  return readJson<T>(response, errorText, AssessmentApiError)
+}
+
+function isPage<T>(value: unknown): value is AdminPage<T> {
+  return isRecord(value) && Array.isArray(value.items)
+    && Number.isInteger(value.page) && Number.isInteger(value.page_size)
+    && Number.isInteger(value.total)
+}
+
+export async function getAdminOverview(): Promise<AdminOverview> {
+  const payload = await adminJson<unknown>(API_ENDPOINTS.admin.overview, 'The admin overview response was invalid.')
+  if (!isRecord(payload) || !isNumber(payload.total_athletes) || !isNumber(payload.total_assessments)
+      || !Array.isArray(payload.assessment_breakdown) || !Array.isArray(payload.recent_assessments)
+      || !Array.isArray(payload.recently_registered_athletes) || !isRecord(payload.system_status)) {
+    throw new AssessmentApiError('The admin overview response did not match the expected API schema.')
+  }
+  return payload as unknown as AdminOverview
+}
+
+export async function getAdminAthletes(options: {
+  page?: number; pageSize?: number; search?: string; sport?: string; profileStatus?: 'complete' | 'incomplete'
+} = {}): Promise<AdminPage<AdminAthlete>> {
+  const url = adminUrl(API_ENDPOINTS.admin.athletes, {
+    page: options.page ?? 1, page_size: options.pageSize ?? 25,
+    search: options.search, sport: options.sport, profile_status: options.profileStatus,
+  })
+  const payload = await adminJson<unknown>(url, 'The athlete directory response was invalid.')
+  if (!isPage<AdminAthlete>(payload) || !payload.items.every((item) => isRecord(item) && typeof item.athlete_id === 'string')) {
+    throw new AssessmentApiError('The athlete directory response did not match the expected API schema.')
+  }
+  return payload
+}
+
+export async function getAdminAthlete(athleteId: string): Promise<AdminAthleteDetail> {
+  const payload = await adminJson<unknown>(`${API_ENDPOINTS.admin.athletes}/${encodeURIComponent(athleteId)}`, 'The athlete detail response was invalid.')
+  if (!isRecord(payload) || !isRecord(payload.athlete) || typeof payload.athlete.athlete_id !== 'string'
+      || (payload.profile !== null && !isRecord(payload.profile))) {
+    throw new AssessmentApiError('The athlete detail response did not match the expected API schema.')
+  }
+  return payload as unknown as AdminAthleteDetail
+}
+
+export async function getAdminAssessments(options: {
+  page?: number; pageSize?: number; exerciseType?: string; search?: string; athleteId?: string; sort?: 'newest' | 'oldest'
+} = {}): Promise<AdminPage<AdminAssessmentItem>> {
+  const url = adminUrl(API_ENDPOINTS.admin.assessments, {
+    page: options.page ?? 1, page_size: options.pageSize ?? 25,
+    exercise_type: options.exerciseType, search: options.search,
+    athlete_id: options.athleteId, sort: options.sort ?? 'newest',
+  })
+  const payload = await adminJson<unknown>(url, 'The assessment directory response was invalid.')
+  if (!isPage<AdminAssessmentItem>(payload) || !payload.items.every((item) => isRecord(item) && typeof item.assessment_id === 'string')) {
+    throw new AssessmentApiError('The assessment directory response did not match the expected API schema.')
+  }
+  return payload
+}
+
+export async function getAdminAssessment(assessmentId: string): Promise<AdminAssessmentDetail> {
+  const payload = await adminJson<unknown>(`${API_ENDPOINTS.admin.assessments}/${encodeURIComponent(assessmentId)}`, 'The assessment detail response was invalid.')
+  if (!isRecord(payload) || typeof payload.assessment_id !== 'string' || typeof payload.exercise_type !== 'string'
+      || typeof payload.submitted_at !== 'string' || !isAssessmentResponse(payload.response)) {
+    throw new AssessmentApiError('The assessment detail response did not match the expected API schema.')
+  }
+  return payload as unknown as AdminAssessmentDetail
 }

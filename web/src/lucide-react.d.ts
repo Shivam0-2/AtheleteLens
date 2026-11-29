@@ -48,6 +48,7 @@ declare module 'lucide-react' {
   export const Sparkles: LucideIcon
   export const Target: LucideIcon
   export const TrendingUp: LucideIcon
+  export const Users: LucideIcon
   export const UploadCloud: LucideIcon
   export const Video: LucideIcon
   export const X: LucideIcon

@@ -40,10 +40,12 @@ from app.core.auth import get_current_user, require_role
 from app.models import UserORM
 from app.api.v1.auth import router as auth_router
 from app.api.v1.athlete_profile import router as athlete_profile_router
+from app.api.v1.admin import router as admin_router
 
 router = APIRouter()
 router.include_router(auth_router)
 router.include_router(athlete_profile_router)
+router.include_router(admin_router)
 logger = logging.getLogger(__name__)
 ANNOTATED_VIDEO_ID_PATTERN = re.compile(r"^[a-f0-9]{32}$")
 SUPPORTED_VIDEO_SUFFIXES = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".webm"}

@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Activity, ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ApiError, requestOTP, verifyOTP, type OTPPurpose } from '../api/client'
+import { ApiError, getAthleteProfileCompletion, requestOTP, verifyOTP, type OTPPurpose } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { workspacePath } from '../auth/paths'
+import { athleteProfilePath, workspacePath } from '../auth/paths'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
@@ -24,12 +24,13 @@ export function AuthPage({ mode = 'login', admin = false }: { mode?: 'login' | '
   const [resendAt, setResendAt] = useState<number | null>(null)
   const [clock, setClock] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
+  const [finishingVerification, setFinishingVerification] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const secondsRemaining = resendAt ? Math.max(0, Math.ceil((resendAt - clock) / 1000)) : 0
 
   useEffect(() => {
-    if (status === 'authenticated' && user) navigate(workspacePath(user.role), { replace: true })
-  }, [status, user, navigate])
+    if (status === 'authenticated' && user && !finishingVerification) navigate(workspacePath(user.role), { replace: true })
+  }, [status, user, finishingVerification, navigate])
 
   useEffect(() => {
     if (!resendAt || secondsRemaining === 0) return
@@ -60,6 +61,7 @@ export function AuthPage({ mode = 'login', admin = false }: { mode?: 'login' | '
     event.preventDefault()
     if (!challengeId || code.length !== 6 || busy) return
     setBusy(true)
+    setFinishingVerification(true)
     setError(null)
     try {
       await verifyOTP({ challenge_id: challengeId, email: email.trim(), purpose, code })
@@ -67,10 +69,22 @@ export function AuthPage({ mode = 'login', admin = false }: { mode?: 'login' | '
       if (!current) throw new ApiError('The session could not be restored after verification. Request a new code and try again.')
 
       const requested = (location.state as { from?: string } | null)?.from
-      const safeDestination = current.role === 'admin'
-        ? requested?.startsWith('/admin') ? requested : workspacePath(current.role)
-        : requested?.startsWith('/dashboard') || requested?.startsWith('/exercises') || requested?.startsWith('/assessments') || requested?.startsWith('/results')
-          ? requested : workspacePath(current.role)
+      if (current.role === 'admin') {
+        navigate(requested?.startsWith('/admin') ? requested : workspacePath(current.role), { replace: true })
+        return
+      }
+      let profileComplete = false
+      try {
+        profileComplete = (await getAthleteProfileCompletion()).is_complete
+      } catch {
+        // The protected athlete route repeats this check and provides retry UI if needed.
+        navigate('/dashboard', { replace: true })
+        return
+      }
+      const safeDestination = profileComplete
+        ? requested?.startsWith('/dashboard') || requested?.startsWith('/exercises') || requested?.startsWith('/assessments') || requested?.startsWith('/results') || requested === '/profile'
+          ? requested : athleteProfilePath(profileComplete)
+        : athleteProfilePath(profileComplete)
       navigate(safeDestination, { replace: true })
     } catch (cause) {
       setCode('')

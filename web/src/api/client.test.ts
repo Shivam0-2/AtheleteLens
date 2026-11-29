@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API_ENDPOINTS } from './config'
-import { AssessmentApiError, submitAssessment } from './client'
+import { AssessmentApiError, getAdminAssessments, getAdminAthletes, getAdminOverview, submitAssessment } from './client'
 
 function protocolResponse(exerciseType = 'curl_up') {
   return {
@@ -124,5 +124,25 @@ describe('assessment API client', () => {
       name: 'AssessmentApiError',
       message: expect.stringContaining('You can still submit an assessment.'),
     })
+  })
+
+  it('uses cookie-authenticated, filtered and paginated admin endpoints', async () => {
+    const page = { items: [{ athlete_id: 'athlete-1' }], page: 2, page_size: 10, total: 21 }
+    const overview = { total_athletes: 1, total_assessments: 2, assessment_breakdown: [], recent_assessments: [], recently_registered_athletes: [], system_status: { api: 'available', database: 'available', pose_model: 'unavailable' } }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(overview), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...page, items: [{ assessment_id: 'abc' }] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getAdminOverview()).resolves.toEqual(overview)
+    await expect(getAdminAthletes({ page: 2, pageSize: 10, search: 'Avery', sport: 'football', profileStatus: 'complete' })).resolves.toMatchObject({ total: 21 })
+    await expect(getAdminAssessments({ page: 2, pageSize: 10, exerciseType: 'push_up', search: 'Avery', sort: 'oldest' })).resolves.toMatchObject({ total: 21 })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      API_ENDPOINTS.admin.overview,
+      `${API_ENDPOINTS.admin.athletes}?page=2&page_size=10&search=Avery&sport=football&profile_status=complete`,
+      `${API_ENDPOINTS.admin.assessments}?page=2&page_size=10&exercise_type=push_up&search=Avery&sort=oldest`,
+    ])
+    for (const [, init] of fetchMock.mock.calls) expect(init?.credentials).toBe('include')
   })
 })
