@@ -16,6 +16,12 @@ export function resolveApiUrl(path: string): string {
 
 export const API_ENDPOINTS = {
   health: `${API_BASE_URL}/v1/health`,
+  auth: {
+    otpRequest: `${API_BASE_URL}/v1/auth/otp/request`,
+    otpVerify: `${API_BASE_URL}/v1/auth/otp/verify`,
+    me: `${API_BASE_URL}/v1/auth/me`,
+    logout: `${API_BASE_URL}/v1/auth/logout`,
+  },
   assessments: {
     pushups: `${API_BASE_URL}/v1/assessments/pushups`,
     curlups: `${API_BASE_URL}/v1/assessments/curlups`,

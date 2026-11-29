@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { ArrowLeft, ArrowRight, Camera, CircleAlert, LoaderCircle, Ruler, Video } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { submitAssessment, AssessmentApiError } from '../api/client'
-import { useDemoAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/AuthContext'
 import { VideoPicker } from '../components/VideoPicker'
 import { getExercise } from '../data/exercises'
 import { saveAssessment } from '../data/assessmentStore'
@@ -21,7 +21,7 @@ export function AssessmentPage() {
   const { exercise: exerciseKey } = useParams()
   const exercise = getExercise(exerciseKey)
   const navigate = useNavigate()
-  const { session } = useDemoAuth()
+  const { user } = useAuth()
   const videoRef = useRef<HTMLVideoElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -149,9 +149,10 @@ export function AssessmentPage() {
     setUploadState('uploading')
     setErrorMessage(null)
     try {
-      const submission = await submitAssessment(selectedExercise.key, file, config, session?.email ?? 'demo-athlete')
+      if (!user) throw new AssessmentApiError('Your session has expired. Sign in again before submitting this assessment.', 401)
+      const submission = await submitAssessment(selectedExercise.key, file, config)
       const response = submission.response
-      const saved = saveAssessment(response, session?.role === 'admin' ? 'admin' : 'athlete')
+      const saved = saveAssessment(response, user.id)
       setUploadState('success')
       const recordId = submission.assessmentId ?? saved?.id
       navigate(recordId ? `/results/${recordId}` : '/results', {

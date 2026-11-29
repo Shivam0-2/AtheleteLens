@@ -17,8 +17,9 @@ from starlette.datastructures import UploadFile
 from app.api.v1 import router as api_v1
 from app.core.config import Settings
 from app.db.migrations import upgrade_database
-from app.db.session import database_url_for
+from app.db.session import create_database_engine, create_session_factory, database_url_for
 from app.main import app
+from app.models import UserORM
 from app.schemas.assessment import ExerciseAssessmentResponse, PushUpAssessmentResponse
 
 
@@ -54,6 +55,15 @@ class ExerciseAssessmentEndpointTests(unittest.TestCase):
         self.database = Path(self.temp_directory.name) / "history.sqlite3"
         self.settings = Settings(self.model, 100, assessment_database_path=self.database)
         upgrade_database(database_url_for(self.settings))
+        engine = create_database_engine(database_url_for(self.settings))
+        try:
+            with create_session_factory(engine)() as session:
+                self.user = UserORM(email="exercise-test@example.com", role="athlete", is_active=True)
+                session.add(self.user)
+                session.commit()
+                session.refresh(self.user)
+        finally:
+            engine.dispose()
         self.model.write_bytes(b"model")
 
     @staticmethod
@@ -94,7 +104,7 @@ class ExerciseAssessmentEndpointTests(unittest.TestCase):
                     patch.object(api_v1, "get_settings", return_value=self.settings),
                     patch.object(api_v1, "assess_protocol_video", side_effect=fake_process),
                 ):
-                    response = endpoint(video, config_json)
+                    response = endpoint(video, config_json, user=self.user)
 
                 self.assertEqual(response.exercise_type, exercise_type)
                 self.assertEqual(response.processing_status, "completed")
@@ -125,7 +135,7 @@ class ExerciseAssessmentEndpointTests(unittest.TestCase):
                 rejected_events=[],
             )),
         ):
-            response = api_v1.create_pushup_assessment(video)
+            response = api_v1.create_pushup_assessment(video, user=self.user)
         self.assertEqual(response.detected_repetitions, 0)
         self.assertEqual(response.exercise_type, "push_up")
         self.assertEqual(response.processing_status, "completed")
@@ -135,7 +145,7 @@ class ExerciseAssessmentEndpointTests(unittest.TestCase):
         for config_json in (None, "{\"extended_angle_deg\": 90, \"flexed_angle_deg\": 120}"):
             video = self.upload()
             with self.subTest(config=config_json), self.assertRaises(HTTPException) as raised:
-                api_v1.create_curlup_assessment(video, config_json)
+                api_v1.create_curlup_assessment(video, config_json, user=self.user)
             self.assertEqual(raised.exception.status_code, 422)
             self.assertTrue(video.file.closed)
 
@@ -143,7 +153,7 @@ class ExerciseAssessmentEndpointTests(unittest.TestCase):
         video = self.upload()
         with self.assertRaises(HTTPException) as raised:
             api_v1.create_broad_jump_assessment(
-                video, json.dumps({"reference_endpoint_a_x_px": 20})
+                video, json.dumps({"reference_endpoint_a_x_px": 20}), user=self.user
             )
         self.assertEqual(raised.exception.status_code, 422)
         self.assertTrue(video.file.closed)

@@ -20,6 +20,7 @@ declare module 'lucide-react' {
   export const CheckCircle2: LucideIcon
   export const ChevronDown: LucideIcon
   export const CircleAlert: LucideIcon
+  export const CircleCheck: LucideIcon
   export const CircleHelp: LucideIcon
   export const CircleX: LucideIcon
   export const Clock3: LucideIcon
@@ -36,11 +37,14 @@ declare module 'lucide-react' {
   export const LoaderCircle: LucideIcon
   export const LogOut: LucideIcon
   export const Menu: LucideIcon
+  export const Moon: LucideIcon
+  export const MoveUpRight: LucideIcon
   export const Ruler: LucideIcon
   export const ScanLine: LucideIcon
   export const Server: LucideIcon
   export const Settings2: LucideIcon
   export const ShieldCheck: LucideIcon
+  export const Sun: LucideIcon
   export const Sparkles: LucideIcon
   export const Target: LucideIcon
   export const TrendingUp: LucideIcon

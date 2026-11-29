@@ -25,7 +25,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('local assessment history', () => {
   it('stores and retrieves only the supplied API response', () => {
     vi.stubGlobal('localStorage', memoryStorage())
-    const saved = saveAssessment(response, 'athlete')
+    const saved = saveAssessment(response, 'user-123')
     expect(saved?.response).toEqual(response)
     expect(readAssessments()).toHaveLength(1)
     expect(getAssessment(saved!.id)).toEqual(saved)
@@ -34,6 +34,6 @@ describe('local assessment history', () => {
   it('returns an empty history and reports storage failure without inventing a record', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('quota') } })
     expect(readAssessments()).toEqual([])
-    expect(saveAssessment(response, 'athlete')).toBeNull()
+    expect(saveAssessment(response, 'user-123')).toBeNull()
   })
 })

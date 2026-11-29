@@ -7,6 +7,8 @@ import { Warnings } from '../components/Warnings'
 import { exercises } from '../data/exercises'
 import { getAdminAssessmentHistory } from '../api/client'
 import type { AssessmentRecord, AssessmentResponse } from '../types'
+import { PageHeading } from '../components/layout/PageContainer'
+import { Badge } from '../components/ui/Badge'
 
 function labelFor(response: AssessmentResponse): string {
   const lookup: Record<string, string> = { push_up: 'pushups', curl_up: 'curlups', vertical_jump: 'vertical-jumps', standing_broad_jump: 'broad-jumps' }
@@ -65,10 +67,10 @@ export function AdminDiagnosticsPage() {
     })
   }, [])
 
-  return <div className="page-stack"><section className="page-intro"><span className="eyebrow">PERSISTED DEMO RECORDS</span><h2>Assessment diagnostics</h2><p>Inspect actual assessment responses saved by the backend in its configured local database.</p></section>
+  return <div className="page-stack foundation-admin"><PageHeading eyebrow="ADMIN WORKSPACE" title="Assessment diagnostics" description="Inspect actual records and technical details returned by the backend." actions={<Badge tone="success">Administrator access</Badge>} />
     <div className="diagnostics-grid"><article className="diagnostic-card"><div className="diagnostic-card-top"><div className="diag-icon"><Server size={18} /></div><span className="status-tag status-config">CONFIGURED</span></div><span className="eyebrow">API BASE URL</span><strong className="diag-value">{API_BASE_URL}</strong><p>Health route: <code>{API_ENDPOINTS.health}</code></p></article><article className="diagnostic-card"><div className="diagnostic-card-top"><div className="diag-icon"><Activity size={18} /></div><span className="status-tag">SERVER HISTORY</span></div><span className="eyebrow">SAVED SUBMISSIONS</span><strong className="diag-value">{records.length}</strong><p>Persisted assessment records returned by the backend.</p></article><article className="diagnostic-card"><div className="diagnostic-card-top"><div className="diag-icon"><Braces size={18} /></div><span className="status-tag">4 ROUTES</span></div><span className="eyebrow">ASSESSMENT API</span><strong className="diag-value">Four protocols</strong><p>Push-up, curl-up, vertical jump, and broad jump.</p></article></div>
     <div className="admin-history-heading"><div><span className="eyebrow">BACKEND DATABASE RECORDS</span><h2>Submissions</h2></div><FileClock size={19} /></div>
     {historyError ? <div className="history-empty admin-empty"><CircleAlert size={18} /><span>{historyError}</span></div> : records.length ? <div className="admin-submission-list">{records.map((item) => <SubmissionCard key={item.assessment_id} item={item} />)}</div> : <div className="history-empty admin-empty"><CircleAlert size={18} /><span>No persisted assessment records were returned.</span></div>}
-    <div className="warnings-panel"><div className="warning-heading"><CircleAlert size={17} /><strong>Demo limitations</strong></div><ul><li>Demo role and user identifiers are client supplied labels; they are not production authentication or authorization.</li><li>Records persist in the backend SQLite file. Cloud deployments need a persistent mounted volume configured with ATHLETELENS_ASSESSMENT_DATABASE.</li><li>Unavailable response fields remain unavailable; zero values are shown as returned.</li></ul></div>
+    <div className="warnings-panel"><div className="warning-heading"><CircleAlert size={17} /><strong>Data notes</strong></div><ul><li>Access to this workspace and its records is checked by the backend.</li><li>Assessment records shown above are the actual records returned by the configured backend store.</li><li>Unavailable response fields remain unavailable; zero values are shown as returned.</li></ul></div>
   </div>
 }

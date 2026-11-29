@@ -1,17 +1,39 @@
 import { API_ENDPOINTS } from './config'
 import type { AssessmentRecord, AssessmentResponse, ExerciseKey } from '../types'
 
-export class AssessmentApiError extends Error {
+export interface AuthUser {
+  id: string
+  email: string
+  role: 'athlete' | 'admin'
+  is_active: boolean
+  email_verified_at: string | null
+  profile_completion_status?: 'incomplete' | 'complete'
+}
+
+export type OTPPurpose = 'registration' | 'login'
+export interface OTPChallenge { challenge_id: string; message: string }
+export interface OTPVerification { message: string; user: AuthUser }
+
+export class ApiError extends Error {
   readonly status?: number
   readonly detail?: unknown
 
   constructor(message: string, status?: number, detail?: unknown) {
     super(message)
-    this.name = 'AssessmentApiError'
+    this.name = 'ApiError'
     this.status = status
     this.detail = detail
   }
 }
+
+export class AssessmentApiError extends ApiError {
+  constructor(message: string, status?: number, detail?: unknown) {
+    super(message, status, detail)
+    this.name = 'AssessmentApiError'
+  }
+}
+
+type ErrorConstructor = new (message: string, status?: number, detail?: unknown) => ApiError
 
 export interface AssessmentSubmission {
   response: AssessmentResponse
@@ -24,6 +46,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isAuthUser(value: unknown): value is AuthUser {
+  return isRecord(value)
+    && typeof value.id === 'string' && typeof value.email === 'string'
+    && (value.role === 'athlete' || value.role === 'admin')
+    && typeof value.is_active === 'boolean'
+    && (value.email_verified_at === null || typeof value.email_verified_at === 'string')
+    && (value.profile_completion_status === undefined
+      || value.profile_completion_status === 'incomplete' || value.profile_completion_status === 'complete')
+}
+
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
@@ -32,7 +64,7 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }
 
-/** Runtime-check the fields shared by both Pydantic response contracts. */
+/** Runtime-check the fields shared by both Pydantic assessment response contracts. */
 export function isAssessmentResponse(value: unknown): value is AssessmentResponse {
   if (!isRecord(value) || typeof value.processing_status !== 'string'
       || typeof value.input_filename !== 'string' || typeof value.exercise_type !== 'string'
@@ -66,7 +98,7 @@ export function isAssessmentResponse(value: unknown): value is AssessmentRespons
     && isRecord(value.detector_configuration)
     && typeof value.annotated_video_available === 'boolean'
     && (typeof value.annotated_video_path === 'string' || value.annotated_video_path === null)
-      && (value.annotated_video_url === undefined || typeof value.annotated_video_url === 'string' || value.annotated_video_url === null)
+    && (value.annotated_video_url === undefined || typeof value.annotated_video_url === 'string' || value.annotated_video_url === null)
 }
 
 function describeErrorDetail(detail: unknown): string | null {
@@ -83,7 +115,7 @@ function describeErrorDetail(detail: unknown): string | null {
   return null
 }
 
-async function readError(response: Response): Promise<AssessmentApiError> {
+async function readError(response: Response, ErrorType: ErrorConstructor): Promise<ApiError> {
   const text = await response.text().catch(() => '')
   let body: unknown
   if (text) {
@@ -92,14 +124,84 @@ async function readError(response: Response): Promise<AssessmentApiError> {
   const detail = isRecord(body) ? body.detail : body
   const detailMessage = describeErrorDetail(detail)
   const statusMessage: Record<number, string> = {
+    400: 'The code could not be verified. It may be incorrect, expired, or already used.',
+    401: 'Your session is missing or has expired. Sign in to continue.',
+    403: 'This account is not authorized to access this resource.',
     413: 'The video exceeds the server upload limit.',
     415: 'This video format is not supported by the assessment service.',
-    422: 'The video or assessment configuration was not accepted.',
-    503: 'The pose model is unavailable on the assessment server.',
+    422: 'The request or assessment configuration was not accepted.',
+    429: 'Please wait before requesting another verification code.',
+    503: 'The requested service is temporarily unavailable.',
   }
   const message = detailMessage ?? statusMessage[response.status]
-    ?? `Assessment request failed with HTTP ${response.status}.`
-  return new AssessmentApiError(message, response.status, detail)
+    ?? `The API request failed with HTTP ${response.status}.`
+  return new ErrorType(message, response.status, detail)
+}
+
+/** All API traffic carries the browser-managed HTTP-only session cookie. */
+async function apiRequest(url: string, init: RequestInit = {}, ErrorType: ErrorConstructor = ApiError): Promise<Response> {
+  let response: Response
+  try {
+    response = await fetch(url, { ...init, credentials: 'include' })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error
+    throw new ErrorType(error instanceof Error ? `Could not reach the API: ${error.message}` : 'Could not reach the API.')
+  }
+  if (response.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('athletelens:auth-expired'))
+  }
+  if (!response.ok) throw await readError(response, ErrorType)
+  return response
+}
+
+async function readJson<T>(response: Response, errorMessage: string, ErrorType: ErrorConstructor = ApiError): Promise<T> {
+  try { return await response.json() as T } catch {
+    throw new ErrorType(errorMessage, response.status)
+  }
+}
+
+function jsonRequest(body: unknown): RequestInit {
+  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+export async function requestOTP(email: string, purpose: OTPPurpose): Promise<OTPChallenge> {
+  const response = await apiRequest(API_ENDPOINTS.auth.otpRequest, jsonRequest({ email, purpose }))
+  const payload = await readJson<unknown>(response, 'The verification service returned invalid JSON.')
+  if (!isRecord(payload) || typeof payload.challenge_id !== 'string' || typeof payload.message !== 'string') {
+    throw new ApiError('The verification service response did not match the expected API schema.', response.status, payload)
+  }
+  return payload as unknown as OTPChallenge
+}
+
+export async function verifyOTP(input: { challenge_id: string; email: string; purpose: OTPPurpose; code: string }): Promise<OTPVerification> {
+  const response = await apiRequest(API_ENDPOINTS.auth.otpVerify, jsonRequest(input))
+  const payload = await readJson<unknown>(response, 'The verification service returned invalid JSON.')
+  if (!isRecord(payload) || typeof payload.message !== 'string' || !isAuthUser(payload.user)) {
+    throw new ApiError('The authentication service response did not match the expected API schema.', response.status, payload)
+  }
+  return payload as unknown as OTPVerification
+}
+
+let currentUserRequest: Promise<AuthUser> | null = null
+export async function getCurrentUser(): Promise<AuthUser> {
+  if (!currentUserRequest) {
+    const pending = apiRequest(API_ENDPOINTS.auth.me)
+      .then(async (response) => {
+        const payload = await readJson<unknown>(response, 'The session service returned invalid JSON.')
+        if (!isAuthUser(payload)) throw new ApiError('The session response did not match the expected API schema.', response.status, payload)
+        return payload
+      })
+    currentUserRequest = pending.finally(() => { currentUserRequest = null })
+  }
+  return currentUserRequest
+}
+
+export async function logoutSession(): Promise<void> {
+  const response = await apiRequest(API_ENDPOINTS.auth.logout, { method: 'POST' })
+  const payload = await readJson<unknown>(response, 'The logout service returned invalid JSON.')
+  if (!isRecord(payload) || typeof payload.message !== 'string') {
+    throw new ApiError('The logout service response did not match the expected API schema.', response.status, payload)
+  }
 }
 
 /** Upload one video and optional exercise configuration to its existing API route. */
@@ -107,7 +209,6 @@ export async function submitAssessment(
   exercise: ExerciseKey,
   video: File,
   config?: Record<string, unknown>,
-  demoUserId = 'demo-athlete',
 ): Promise<AssessmentSubmission> {
   if (exercise === 'curlups') {
     const extended = config?.extended_angle_deg
@@ -129,27 +230,11 @@ export async function submitAssessment(
     'vertical-jumps': 'verticalJumps',
     'broad-jumps': 'broadJumps',
   } as const
-  let response: Response
-  try {
-    response = await fetch(API_ENDPOINTS.assessments[endpointKey[exercise]], {
-      method: 'POST',
-      body: form,
-      headers: { 'X-Demo-User-ID': demoUserId },
-    })
-  } catch (error) {
-    throw new AssessmentApiError(
-      error instanceof Error ? `Could not reach the assessment API: ${error.message}` : 'Could not reach the assessment API.',
-    )
-  }
-
-  if (!response.ok) throw await readError(response)
-
-  let payload: unknown
-  try {
-    payload = await response.json() as unknown
-  } catch {
-    throw new AssessmentApiError('The assessment server returned an invalid JSON response.', response.status)
-  }
+  const response = await apiRequest(API_ENDPOINTS.assessments[endpointKey[exercise]], {
+    method: 'POST',
+    body: form,
+  }, AssessmentApiError)
+  const payload = await readJson<unknown>(response, 'The assessment server returned an invalid JSON response.', AssessmentApiError)
   if (!isAssessmentResponse(payload)) {
     throw new AssessmentApiError('The assessment server response did not match the expected API schema.', response.status, payload)
   }
@@ -165,16 +250,12 @@ export async function submitAssessment(
   return { response: payload, assessmentId: response.headers.get('X-Assessment-ID') }
 }
 
-async function fetchRecords(url: string, headers: Record<string, string>): Promise<AssessmentRecord[]> {
+async function fetchRecords(url: string): Promise<AssessmentRecord[]> {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), HISTORY_REQUEST_TIMEOUT_MS)
   try {
-    const response = await fetch(url, { headers, signal: controller.signal })
-    if (!response.ok) throw await readError(response)
-    let payload: unknown
-    try { payload = await response.json() as unknown } catch {
-      throw new AssessmentApiError('The history service returned invalid JSON.', response.status)
-    }
+    const response = await apiRequest(url, { signal: controller.signal }, AssessmentApiError)
+    const payload = await readJson<unknown>(response, 'The history service returned invalid JSON.', AssessmentApiError)
     if (!Array.isArray(payload)) throw new AssessmentApiError('The history response did not match the expected schema.', response.status)
     return payload as AssessmentRecord[]
   } catch (error) {
@@ -182,31 +263,22 @@ async function fetchRecords(url: string, headers: Record<string, string>): Promi
     if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
       throw new AssessmentApiError('Assessment history timed out or is unavailable. You can still submit an assessment.')
     }
+    if (error instanceof ApiError) throw error
     throw new AssessmentApiError('Could not retrieve assessment history from the API. You can still submit an assessment.')
   } finally {
     clearTimeout(timeoutId)
   }
 }
 
-export function getAthleteAssessmentHistory(demoUserId: string): Promise<AssessmentRecord[]> {
-  return fetchRecords(API_ENDPOINTS.assessments.history, { 'X-Demo-User-ID': demoUserId })
+export function getAthleteAssessmentHistory(): Promise<AssessmentRecord[]> {
+  return fetchRecords(API_ENDPOINTS.assessments.history)
 }
 
 export function getAdminAssessmentHistory(): Promise<AssessmentRecord[]> {
-  return fetchRecords(API_ENDPOINTS.assessments.adminHistory, { 'X-Demo-Role': 'admin' })
+  return fetchRecords(API_ENDPOINTS.assessments.adminHistory)
 }
 
-export async function getAssessmentRecord(assessmentId: string, demoUserId: string): Promise<AssessmentRecord> {
-  let response: Response
-  try {
-    response = await fetch(`${API_ENDPOINTS.assessments.history}/${encodeURIComponent(assessmentId)}`, {
-      headers: { 'X-Demo-User-ID': demoUserId },
-    })
-  } catch {
-    throw new AssessmentApiError('Could not retrieve this assessment record from the API.')
-  }
-  if (!response.ok) throw await readError(response)
-  try { return await response.json() as AssessmentRecord } catch {
-    throw new AssessmentApiError('The assessment record response was invalid.', response.status)
-  }
+export async function getAssessmentRecord(assessmentId: string): Promise<AssessmentRecord> {
+  const response = await apiRequest(`${API_ENDPOINTS.assessments.history}/${encodeURIComponent(assessmentId)}`, {}, AssessmentApiError)
+  return readJson<AssessmentRecord>(response, 'The assessment record response was invalid.', AssessmentApiError)
 }

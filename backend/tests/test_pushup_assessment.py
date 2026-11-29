@@ -15,7 +15,8 @@ from starlette.datastructures import UploadFile
 from app.api.v1 import router as api_v1
 from app.core.config import Settings
 from app.db.migrations import upgrade_database
-from app.db.session import database_url_for
+from app.db.session import create_database_engine, create_session_factory, database_url_for
+from app.models import UserORM
 from app.schemas.assessment import (
     DetectorConfiguration,
     PushUpAssessmentResponse,
@@ -169,6 +170,15 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
         self.database = Path(self.temp_directory.name) / "history.sqlite3"
         self.settings = Settings(self.model, 100, assessment_database_path=self.database)
         upgrade_database(database_url_for(self.settings))
+        engine = create_database_engine(database_url_for(self.settings))
+        try:
+            with create_session_factory(engine)() as session:
+                self.user = UserORM(email="pushup-test@example.com", role="athlete", is_active=True)
+                session.add(self.user)
+                session.commit()
+                session.refresh(self.user)
+        finally:
+            engine.dispose()
         self.model.write_bytes(b"model placeholder")
 
     def upload(self, filename: str, content: bytes) -> UploadFile:
@@ -190,7 +200,7 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
             patch.object(api_v1, "get_settings", return_value=Settings(self.model, 100, assessment_database_path=self.database)),
             patch.object(api_v1, "assess_pushup_video", side_effect=fake_assess),
         ):
-            response = api_v1.create_pushup_assessment(video)
+            response = api_v1.create_pushup_assessment(video, user=self.user)
 
         self.assertEqual(response.detected_repetitions, 0)
         self.assertFalse(observed["path"].exists())
@@ -199,7 +209,7 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
     def test_unsupported_extension_returns_415(self):
         video = self.upload("sample.txt", b"not a video")
         with self.assertRaises(HTTPException) as raised:
-            api_v1.create_pushup_assessment(video)
+            api_v1.create_pushup_assessment(video, user=self.user)
         self.assertEqual(raised.exception.status_code, 415)
         self.assertTrue(video.file.closed)
 
@@ -210,7 +220,7 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
             patch.object(api_v1, "assess_pushup_video") as assess,
             self.assertRaises(HTTPException) as raised,
         ):
-            api_v1.create_pushup_assessment(video)
+            api_v1.create_pushup_assessment(video, user=self.user)
         self.assertEqual(raised.exception.status_code, 413)
         assess.assert_not_called()
         self.assertTrue(video.file.closed)
@@ -222,7 +232,7 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
             patch.object(api_v1, "get_settings", return_value=Settings(missing_model, 100, assessment_database_path=self.database)),
             self.assertRaises(HTTPException) as raised,
         ):
-            api_v1.create_pushup_assessment(video)
+            api_v1.create_pushup_assessment(video, user=self.user)
         self.assertEqual(raised.exception.status_code, 503)
         self.assertTrue(video.file.closed)
 
@@ -233,7 +243,7 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
             patch.object(api_v1, "assess_pushup_video", side_effect=service.InvalidVideoError("bad video")),
             self.assertRaises(HTTPException) as raised,
         ):
-            api_v1.create_pushup_assessment(video)
+            api_v1.create_pushup_assessment(video, user=self.user)
         self.assertEqual(raised.exception.status_code, 422)
         self.assertTrue(video.file.closed)
 
@@ -245,7 +255,7 @@ class PushUpAssessmentEndpointTests(unittest.TestCase):
             patch.object(api_v1.logger, "exception"),
             self.assertRaises(HTTPException) as raised,
         ):
-            api_v1.create_pushup_assessment(video)
+            api_v1.create_pushup_assessment(video, user=self.user)
         self.assertEqual(raised.exception.status_code, 500)
         self.assertTrue(video.file.closed)
 

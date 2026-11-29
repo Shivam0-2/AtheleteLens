@@ -52,13 +52,15 @@ describe('assessment API client', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(endpoint)
     expect(init.method).toBe('POST')
-    expect((init.headers as Record<string, string>)['Content-Type']).toBeUndefined()
+    expect(init.headers).toBeUndefined()
     expect(init.body).toBeInstanceOf(FormData)
     expect((init.body as FormData).get('video')).toBeInstanceOf(File)
     expect((init.body as FormData).has('config_json')).toBe(config !== undefined)
     expect(result.response.exercise_type).toBe(body.exercise_type)
     expect(result.assessmentId).toBe('a'.repeat(32))
-    expect((init.headers as Record<string, string>)['X-Demo-User-ID']).toBe('demo-athlete')
+    expect(init.credentials).toBe('include')
+    expect((init.headers as Record<string, string> | undefined)?.['X-Demo-User-ID']).toBeUndefined()
+    expect((init.headers as Record<string, string> | undefined)?.['X-Demo-Role']).toBeUndefined()
   })
 
   it('sends curl-up thresholds and broad-jump calibration as JSON form fields', async () => {
@@ -104,10 +106,12 @@ describe('assessment API client', () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(records), { status: 200 })))
     vi.stubGlobal('fetch', fetchMock)
     const { getAthleteAssessmentHistory, getAdminAssessmentHistory } = await import('./client')
-    await expect(getAthleteAssessmentHistory('athlete@example.test')).resolves.toEqual(records)
+    await expect(getAthleteAssessmentHistory()).resolves.toEqual(records)
     await expect(getAdminAssessmentHistory()).resolves.toEqual(records)
-    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({ 'X-Demo-User-ID': 'athlete@example.test' })
-    expect(fetchMock.mock.calls[1][1]?.headers).toEqual({ 'X-Demo-Role': 'admin' })
+    expect(fetchMock.mock.calls[0][1]?.credentials).toBe('include')
+    expect(fetchMock.mock.calls[1][1]?.credentials).toBe('include')
+    expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined()
+    expect(fetchMock.mock.calls[1][1]?.headers).toBeUndefined()
     expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
@@ -116,7 +120,7 @@ describe('assessment API client', () => {
     abortError.name = 'AbortError'
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abortError))
     const { getAthleteAssessmentHistory } = await import('./client')
-    await expect(getAthleteAssessmentHistory('athlete@example.test')).rejects.toMatchObject({
+    await expect(getAthleteAssessmentHistory()).rejects.toMatchObject({
       name: 'AssessmentApiError',
       message: expect.stringContaining('You can still submit an assessment.'),
     })

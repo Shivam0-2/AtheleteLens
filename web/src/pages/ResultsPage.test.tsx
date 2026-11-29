@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { DemoAuthProvider } from '../auth/AuthContext'
+import { AuthProvider } from '../auth/AuthContext'
 import { ResultsPage } from './ResultsPage'
 import type { PushUpAssessmentResponse } from '../types'
 
@@ -23,7 +23,7 @@ function render(responseValue: PushUpAssessmentResponse) {
   return renderToStaticMarkup(createElement(
     MemoryRouter,
     { initialEntries: [{ pathname: '/results', state: { response: responseValue } }] },
-    createElement(DemoAuthProvider, null,
+    createElement(AuthProvider, null,
       createElement(Routes, null,
         createElement(Route, { path: '/results', element: createElement(ResultsPage) }),
       ),

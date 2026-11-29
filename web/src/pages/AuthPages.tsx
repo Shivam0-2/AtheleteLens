@@ -1,48 +1,112 @@
-import { useState, type FormEvent } from 'react'
-import { Activity, ArrowLeft, LockKeyhole } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Activity, ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useDemoAuth } from '../auth/AuthContext'
-import { DEMO_CREDENTIALS } from '../auth/demoCredentials'
-import type { DemoRole } from '../auth/sessionStore'
+import { ApiError, requestOTP, verifyOTP, type OTPPurpose } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { workspacePath } from '../auth/paths'
+import { PublicLayout } from '../components/layout/PublicLayout'
+import { Button } from '../components/ui/Button'
+import { Input } from '../components/ui/Input'
+
+const RESEND_COOLDOWN_SECONDS = (() => {
+  const configured = Number(import.meta.env.VITE_OTP_RESEND_COOLDOWN_SECONDS)
+  return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 60
+})()
 
 export function AuthPage({ mode = 'login', admin = false }: { mode?: 'login' | 'register'; admin?: boolean }) {
-  const role: DemoRole = admin ? 'admin' : 'athlete'
-  const register = mode === 'register'
-  const credentials = DEMO_CREDENTIALS[role]
-  const { session, login } = useDemoAuth()
+  const purpose: OTPPurpose = mode === 'register' ? 'registration' : 'login'
+  const { status, user, error: sessionError, refreshSession } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [challengeId, setChallengeId] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [resendAt, setResendAt] = useState<number | null>(null)
+  const [clock, setClock] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const secondsRemaining = resendAt ? Math.max(0, Math.ceil((resendAt - clock) / 1000)) : 0
 
-  function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const result = login(role, email, password)
-    if (!result.ok) {
-      setError(result.message ?? 'Demo sign-in failed.')
-      return
+  useEffect(() => {
+    if (status === 'authenticated' && user) navigate(workspacePath(user.role), { replace: true })
+  }, [status, user, navigate])
+
+  useEffect(() => {
+    if (!resendAt || secondsRemaining === 0) return
+    const timer = window.setInterval(() => setClock(Date.now()), 500)
+    return () => window.clearInterval(timer)
+  }, [resendAt, secondsRemaining])
+
+  async function sendCode(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault()
+    if (busy || (challengeId && secondsRemaining > 0)) return
+    setBusy(true)
+    setError(null)
+    try {
+      const challenge = await requestOTP(email.trim(), purpose)
+      setChallengeId(challenge.challenge_id)
+      setCode('')
+      const nextResendAt = Date.now() + RESEND_COOLDOWN_SECONDS * 1000
+      setResendAt(nextResendAt)
+      setClock(Date.now())
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not request a verification code. Try again.')
+    } finally {
+      setBusy(false)
     }
-    const requested = (location.state as { from?: string } | null)?.from
-    const safeDestination = requested?.startsWith(role === 'admin' ? '/admin' : '/dashboard')
-      ? requested
-      : role === 'admin' ? '/admin/diagnostics' : '/dashboard'
-    navigate(safeDestination, { replace: true })
   }
 
-  const title = admin ? 'Administrator sign-in' : register ? 'Create your account' : 'Athlete sign-in'
-  return <div className="auth-page"><div className="auth-decoration"><div className="auth-orbit orbit-a" /><div className="auth-orbit orbit-b" /><div className="auth-mark"><Activity size={38} /></div><div className="auth-quote"><span className="eyebrow">ATHLETELENS PERFORMANCE LAB</span><h2>See the movement<br /><em>behind the moment.</em></h2><p>A preliminary computer-vision prototype for exploring sports movement.</p></div><span className="auth-footnote">ACADEMIC DEMONSTRATION · DEMO ACCESS</span></div><main className="auth-main"><Link to="/" className="auth-brand"><span className="brand-mark"><Activity size={18} /></span><b>AthleteLens</b></Link><section className="auth-card"><Link to={admin ? '/admin/login' : '/login'} className="back-link"><ArrowLeft size={15} /> {admin ? 'Administrator access' : 'Athlete workspace'}</Link><div className="auth-title"><span className="eyebrow">{admin ? 'ADMINISTRATOR WORKSPACE' : 'ATHLETE WORKSPACE'}</span><h1>{title}</h1><p>{register ? 'Account registration is not connected. Use the demo athlete login instead.' : 'This role-based access is a browser-only academic demo, not production authentication.'}</p></div>
-      {register ? <div className="auth-placeholder"><div className="auth-placeholder-icon"><LockKeyhole size={19} /></div><div><strong>Registration is unavailable</strong><p>No user accounts are created or stored by this prototype.</p></div></div> : <>
-        <div className="demo-credential-card"><div className="credential-title"><LockKeyhole size={15} /><strong>Demo {role} credentials</strong><span>PUBLIC DEMO</span></div><div><small>Email</small><code>{credentials.email}</code></div><div><small>Password</small><code>{credentials.password}</code></div><button type="button" className="text-button" onClick={() => { setEmail(credentials.email); setPassword(credentials.password); setError(null) }}>Fill demo credentials</button></div>
-        <form className="auth-form" onSubmit={handleLogin}>
-          <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-          {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="button button-primary auth-submit" type="submit">Continue as {role === 'admin' ? 'administrator' : 'athlete'}</button>
-        </form>
-      </>}
-      {session && session.role !== role && !register && <p className="role-switch-note">Signing in here will switch this browser from the {session.role} demo session to the {role} demo session.</p>}
-      <div className="auth-switch">{admin ? <>Athlete access? <Link to="/login">Go to athlete login</Link></> : register ? <>Already have demo access? <Link to="/login">Athlete login</Link></> : <>Administrator? <Link to="/admin/login">Go to administrator login</Link></>}</div>
-      <div className="auth-demo-note">Demo role checks run in this browser and are not secure. Do not use real credentials.</div>
-    </section><div className="auth-bottom">Sessions are stored locally in this browser. No backend identity service is connected.</div></main></div>
+  async function verifyCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!challengeId || code.length !== 6 || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await verifyOTP({ challenge_id: challengeId, email: email.trim(), purpose, code })
+      const current = await refreshSession()
+      if (!current) throw new ApiError('The session could not be restored after verification. Request a new code and try again.')
+
+      const requested = (location.state as { from?: string } | null)?.from
+      const safeDestination = current.role === 'admin'
+        ? requested?.startsWith('/admin') ? requested : workspacePath(current.role)
+        : requested?.startsWith('/dashboard') || requested?.startsWith('/exercises') || requested?.startsWith('/assessments') || requested?.startsWith('/results')
+          ? requested : workspacePath(current.role)
+      navigate(safeDestination, { replace: true })
+    } catch (cause) {
+      setCode('')
+      setError(cause instanceof Error ? cause.message : 'The code could not be verified. Request a new code and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function editEmail() {
+    setChallengeId(null)
+    setCode('')
+    setResendAt(null)
+    setError(null)
+  }
+
+  const title = mode === 'register' ? 'Create your account' : admin ? 'Administrator sign-in' : 'Athlete sign-in'
+  const submitLabel = mode === 'register' ? 'Create account' : admin ? 'Administrator sign-in' : 'Continue with email'
+
+  return <PublicLayout><div className="auth-page"><div className="auth-decoration"><div className="auth-mark"><Activity size={28} /></div><div className="auth-quote"><span className="eyebrow">ATHLETELENS · PERFORMANCE LAB</span><h2>Movement,<br /><em>with context.</em></h2><p>Review preliminary video-based assessments with the measurements and limitations kept in view.</p></div><span className="auth-footnote">EMAIL VERIFICATION · PRIVATE SESSION</span></div><main className="auth-main"><section className="auth-card">
+    <div className="auth-title"><span className="eyebrow">{admin ? 'ADMINISTRATOR WORKSPACE' : mode === 'register' ? 'ATHLETE REGISTRATION' : 'ATHLETE WORKSPACE'}</span><h1>{title}</h1><p>{challengeId ? `Enter the six-digit code sent to ${email}.` : mode === 'register' ? 'Start with your email. Athlete profile details are collected during onboarding.' : 'Sign in securely with a one-time code sent to your email.'}</p></div>
+    {sessionError && status === 'unavailable' && <div className="form-error" role="alert">Could not verify an existing session: {sessionError}</div>}
+    {error && <div className="form-error" role="alert">{error}</div>}
+    {!challengeId ? <form className="auth-form" onSubmit={sendCode}>
+      <label htmlFor="auth-email">Email address</label>
+      <Input id="auth-email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={320} placeholder="you@example.com" disabled={busy} />
+      <Button className="auth-submit" type="submit" disabled={busy || !email.trim()}>{busy ? <><LoaderCircle size={16} className="spin-icon" /> Requesting code…</> : <>{submitLabel} <ArrowRight size={16} /></>}</Button>
+    </form> : <form className="auth-form" onSubmit={verifyCode}>
+      <label htmlFor="auth-otp">Verification code</label>
+      <Input id="auth-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required aria-describedby="otp-help" disabled={busy} />
+      <p id="otp-help" className="otp-help">The code expires after a short period and can only be used once.</p>
+      <Button className="auth-submit" type="submit" disabled={busy || code.length !== 6}>{busy ? <><LoaderCircle size={16} className="spin-icon" /> Verifying…</> : <><CheckCircle2 size={16} /> Verify and continue</>}</Button>
+      <div className="otp-actions"><button type="button" className="text-button" onClick={editEmail} disabled={busy}><ArrowLeft size={14} /> Change email</button><button type="button" className="text-button" onClick={() => void sendCode()} disabled={busy || secondsRemaining > 0}>{secondsRemaining > 0 ? `Resend in ${secondsRemaining}s` : 'Resend code'}</button></div>
+    </form>}
+    <div className="auth-switch">{admin ? <>Athlete access? <Link to="/login">Sign in as athlete</Link></> : mode === 'register' ? <>Already registered? <Link to="/login">Sign in</Link></> : <>New to AthleteLens? <Link to="/register">Create an athlete account</Link></>}</div>
+    {!admin && <div className="auth-switch auth-admin-link"><Link to="/admin/login">Administrator access</Link></div>}
+    <div className="auth-security-note">Administrator access is assigned by the backend. Public registration creates athlete accounts only.</div>
+  </section></main></div></PublicLayout>
 }

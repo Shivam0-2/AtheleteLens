@@ -1,7 +1,7 @@
 import { ArrowLeft, BookOpen, CheckCircle2, Clock3, FileSearch, FileVideo2, Gauge, Info, Ruler, ScanLine, Sparkles, Target, TrendingUp } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useEffect, useState, type ReactNode } from 'react'
-import { useDemoAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/AuthContext'
 import { getAssessmentRecord } from '../api/client'
 import { AttemptList } from '../components/AttemptList'
 import { QualitySummary } from '../components/QualitySummary'
@@ -38,25 +38,25 @@ function Metric({ label, value, suffix, detail }: { label: string; value: string
 export function ResultsPage() {
   const location = useLocation()
   const { recordId: routeRecordId } = useParams()
-  const { session } = useDemoAuth()
+  const { user } = useAuth()
   const state = location.state as ResultsLocationState | null
   const [serverRecord, setServerRecord] = useState<AssessmentRecord | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const [videoLoadError, setVideoLoadError] = useState(false)
   const isServerRecordId = Boolean(routeRecordId && /^[a-f0-9]{32}$/.test(routeRecordId))
   useEffect(() => {
-    if (!routeRecordId || !isServerRecordId || state?.response || !session) return
-    getAssessmentRecord(routeRecordId, session.email).then(setServerRecord).catch((error: unknown) => {
+    if (!routeRecordId || !isServerRecordId || state?.response || !user) return
+    getAssessmentRecord(routeRecordId).then(setServerRecord).catch((error: unknown) => {
       setServerError(error instanceof Error ? error.message : 'The persisted assessment could not be loaded.')
     })
-  }, [routeRecordId, isServerRecordId, state?.response, session])
+  }, [routeRecordId, isServerRecordId, state?.response, user])
   const stored = routeRecordId && !isServerRecordId
     ? getAssessment(routeRecordId)
     : state?.recordId
       ? getAssessment(state.recordId)
       : state?.response
         ? null
-        : readAssessments().find((item) => item.submittedBy === session?.role) ?? null
+        : readAssessments().find((item) => item.ownerId === user?.id) ?? null
   const response = state?.response ?? serverRecord?.response ?? stored?.response
   useEffect(() => setVideoLoadError(false), [response?.annotated_video_url])
 

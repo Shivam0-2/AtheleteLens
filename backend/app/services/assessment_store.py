@@ -47,8 +47,14 @@ def save_assessment(
     athlete_id: str,
     response: BaseModel,
     configuration: dict[str, Any],
+    *,
+    user_id: uuid.UUID | None = None,
 ) -> AssessmentRecord:
-    """Persist a complete response JSON document and its configuration."""
+    """Persist a response; authenticated requests also link the database user.
+
+    ``athlete_id`` remains for the existing history JSON contract and legacy
+    rows. New authenticated submissions pass the session-derived UUID separately.
+    """
     payload = response.model_dump(mode="json")
     annotated_url = payload.get("annotated_video_url")
     annotated_id = None
@@ -63,6 +69,7 @@ def save_assessment(
     row = AssessmentORM(
         assessment_id=uuid.uuid4(),
         athlete_id=athlete_id,
+        user_id=user_id,
         exercise_type=str(payload["exercise_type"]),
         submitted_at=datetime.now(UTC),
         response_json=payload,
@@ -82,7 +89,12 @@ def save_assessment(
         engine.dispose()
 
 
-def list_assessments(database_url: str, athlete_id: str | None = None) -> list[AssessmentRecord]:
+def list_assessments(
+    database_url: str,
+    athlete_id: str | None = None,
+    *,
+    user_id: uuid.UUID | None = None,
+) -> list[AssessmentRecord]:
     engine = create_database_engine(database_url)
     try:
         with create_session_factory(engine)() as session:
@@ -91,12 +103,19 @@ def list_assessments(database_url: str, athlete_id: str | None = None) -> list[A
             )
             if athlete_id is not None:
                 statement = statement.where(AssessmentORM.athlete_id == athlete_id)
+            if user_id is not None:
+                statement = statement.where(AssessmentORM.user_id == user_id)
             return [_to_record(row) for row in session.scalars(statement).all()]
     finally:
         engine.dispose()
 
 
-def get_assessment(database_url: str, assessment_id: str) -> AssessmentRecord | None:
+def get_assessment(
+    database_url: str,
+    assessment_id: str,
+    *,
+    user_id: uuid.UUID | None = None,
+) -> AssessmentRecord | None:
     try:
         identifier = uuid.UUID(hex=assessment_id)
     except (ValueError, AttributeError):
@@ -104,7 +123,10 @@ def get_assessment(database_url: str, assessment_id: str) -> AssessmentRecord | 
     engine = create_database_engine(database_url)
     try:
         with create_session_factory(engine)() as session:
-            row = session.get(AssessmentORM, identifier)
+            statement = select(AssessmentORM).where(AssessmentORM.assessment_id == identifier)
+            if user_id is not None:
+                statement = statement.where(AssessmentORM.user_id == user_id)
+            row = session.scalar(statement)
             return _to_record(row) if row is not None else None
     finally:
         engine.dispose()

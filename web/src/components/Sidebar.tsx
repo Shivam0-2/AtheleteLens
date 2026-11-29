@@ -7,7 +7,6 @@ export function Sidebar({ admin = false, open = false, onNavigate }: SidebarProp
   const links = admin
     ? [
         { to: '/admin/diagnostics', label: 'Diagnostics', icon: Gauge },
-        { to: '/login', label: 'Athlete sign-in', icon: Activity },
       ]
     : [
         { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -16,8 +15,8 @@ export function Sidebar({ admin = false, open = false, onNavigate }: SidebarProp
       ]
 
   return (
-    <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
-      <NavLink to="/dashboard" className="brand" onClick={onNavigate}>
+    <aside id="primary-navigation" aria-label={admin ? 'Administrator navigation' : 'Athlete navigation'} className={`sidebar ${open ? 'sidebar-open' : ''}`}>
+      <NavLink to={admin ? '/admin/diagnostics' : '/dashboard'} className="brand" onClick={onNavigate}>
         <div className="brand-mark"><Activity size={20} strokeWidth={2.5} /></div>
         <div><strong>Athlete<span>Lens</span></strong><small>PERFORMANCE LAB</small></div>
       </NavLink>
@@ -39,9 +38,9 @@ export function Sidebar({ admin = false, open = false, onNavigate }: SidebarProp
         </div>
       </>}
       <div className="sidebar-spacer" />
-      <div className="side-notice"><ShieldCheck size={17} /><div><b>{admin ? 'Unprotected demo' : 'Research prototype'}</b><small>{admin ? 'Admin authentication is not connected.' : 'Preliminary measurements only.'}</small></div></div>
-      <NavLink className="nav-link settings-link" to={admin ? '/login' : '/admin/login'}><Settings2 size={18} /><span>{admin ? 'Athlete access' : 'Admin access'}</span></NavLink>
-      <div className="sidebar-footer">ATHLETELENS · ACADEMIC DEMO</div>
+      <div className="side-notice"><ShieldCheck size={17} /><div><b>{admin ? 'Authorized workspace' : 'Research prototype'}</b><small>{admin ? 'Protected by your administrator account.' : 'Preliminary measurements only.'}</small></div></div>
+      {!admin && <NavLink className="nav-link settings-link" to="/admin/login"><Settings2 size={18} /><span>Admin access</span></NavLink>}
+      <div className="sidebar-footer">ATHLETELENS · PERFORMANCE LAB</div>
     </aside>
   )
 }

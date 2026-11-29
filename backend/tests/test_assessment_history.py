@@ -18,8 +18,10 @@ from starlette.datastructures import UploadFile
 from app.api.v1 import router as api_v1
 from app.core.config import Settings
 from app.db.migrations import upgrade_database
-from app.db.session import database_url_for
+from app.db.session import create_database_engine, create_session_factory, database_url_for
 from app.db.copy_history import copy_assessments
+from app.models import AssessmentORM, UserORM
+from sqlalchemy import select
 from app.schemas.assessment import PushUpAssessmentResponse
 from app.services.assessment_store import get_assessment, list_assessments, save_assessment
 
@@ -80,29 +82,48 @@ class AssessmentHistoryTests(unittest.TestCase):
         model = Path(self.temp_dir.name) / "pose.task"
         model.write_bytes(b"model")
         settings = Settings(model, 1024, assessment_database_path=self.database)
+        engine = create_database_engine(self.database_url)
+        try:
+            with create_session_factory(engine)() as session:
+                user = UserORM(email="authenticated@example.com", role="athlete", is_active=True)
+                session.add(user)
+                session.commit()
+                session.refresh(user)
+        finally:
+            engine.dispose()
         with (
             patch.object(api_v1, "get_settings", return_value=settings),
             patch.object(api_v1, "assess_pushup_video", return_value=pushup_response()),
         ):
             response = api_v1.create_pushup_assessment(
                 UploadFile(filename="sample.mp4", file=BytesIO(b"video bytes")),
-                x_demo_user_id="athlete-http",
+                user=user,
             )
-            history = api_v1.assessment_history("athlete-http")
+            history = api_v1.assessment_history(user)
             record_id = history[0]["assessment_id"]
-            detail = api_v1.assessment_detail(record_id, "athlete-http")
+            detail = api_v1.assessment_detail(record_id, user)
         self.assertEqual(response.exercise_type, "push_up")
         self.assertNotIn("assessment_id", response.model_dump())
         self.assertEqual(detail["response"]["exercise_type"], "push_up")
-        self.assertEqual(detail["athlete_id"], "athlete-http")
+        self.assertEqual(detail["athlete_id"], str(user.id))
+        engine = create_database_engine(self.database_url)
+        try:
+            with create_session_factory(engine)() as session:
+                stored = session.scalar(select(AssessmentORM).where(
+                    AssessmentORM.assessment_id == uuid.UUID(hex=record_id),
+                ))
+                self.assertEqual(stored.user_id, user.id)
+        finally:
+            engine.dispose()
 
     def test_detail_is_not_returned_for_another_demo_user(self):
         record = save_assessment(self.database_url, "athlete-owner", pushup_response(), {})
         settings = Settings(Path(self.temp_dir.name) / "unused.task", 1024,
                             assessment_database_path=self.database)
+        other_user = UserORM(id=uuid.uuid4(), email="other@example.com", role="athlete")
         with patch.object(api_v1, "get_settings", return_value=settings):
             with self.assertRaises(HTTPException) as raised:
-                api_v1.assessment_detail(record.assessment_id, "other-athlete")
+                api_v1.assessment_detail(record.assessment_id, other_user)
         self.assertEqual(raised.exception.status_code, 404)
 
     def test_alembic_baseline_keeps_rows_in_the_preexisting_sqlite_schema(self):
