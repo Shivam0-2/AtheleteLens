@@ -448,6 +448,40 @@ button { color: inherit; }
 .foundation-notes p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .foundation-note-icon { flex: none; color: var(--brand); }
 .foundation-dashboard .dashboard-caption { margin-top: 10px; color: var(--muted); font-size: 11px; }
+.foundation-dashboard .foundation-history-card { display: grid; gap: 16px; padding: 17px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-soft); }
+.dashboard-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.dashboard-history-heading > div { min-width: 0; }
+.dashboard-history-heading h2 { margin: 5px 0 0; color: var(--foreground); font: 700 20px/1.3 "Manrope", sans-serif; letter-spacing: -.35px; }
+.dashboard-history-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.dashboard-history-list { display: grid; gap: 9px; }
+.dashboard-history-entry { min-width: 0; display: grid; grid-template-columns: 38px minmax(0, 1.2fr) minmax(190px, .9fr) auto; align-items: center; gap: 14px; padding: 13px; color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-raised); transition: border-color 150ms ease, background-color 150ms ease;
+}
+.dashboard-history-entry:hover { border-color: color-mix(in srgb, var(--brand) 60%, var(--border)); background: var(--surface); }
+.dashboard-history-entry:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dashboard-history-symbol { width: 36px; height: 36px; display: grid; place-items: center; color: var(--brand-strong); border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--brand) 9%, var(--surface)); font: 700 13px "Manrope", sans-serif; }
+:root[data-theme="dark"] .dashboard-history-symbol { color: var(--brand); }
+.dashboard-history-main { min-width: 0; display: grid; gap: 6px; }
+.dashboard-history-title { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dashboard-history-title > strong { min-width: 0; color: var(--foreground); font: 700 14px/1.3 "Manrope", sans-serif; overflow-wrap: anywhere; }
+.dashboard-history-title .ui-badge { flex: none; }
+.dashboard-history-date { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dashboard-history-date svg { flex: none; color: var(--brand); }
+.dashboard-history-filename { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-history-measurement { min-width: 0; display: grid; justify-items: start; gap: 3px; }
+.dashboard-history-measurement-label { color: var(--muted); font-size: 10px; }
+.dashboard-history-measurement > strong { color: var(--foreground); font: 700 18px/1.25 "Manrope", sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dashboard-history-measurement > strong small { color: var(--muted); font: 600 11px "DM Sans", sans-serif; }
+.dashboard-history-measurement-note { color: var(--muted); font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; }
+.dashboard-history-availability { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 10px; line-height: 1.35; }
+.dashboard-history-availability.is-available { color: var(--success); }
+.dashboard-history-availability.is-unavailable { color: var(--muted); }
+.dashboard-history-action { display: inline-flex; align-items: center; justify-self: end; gap: 5px; color: var(--brand-strong); font-size: 11px; font-weight: 650; white-space: nowrap; }
+:root[data-theme="dark"] .dashboard-history-action { color: var(--brand); }
+.dashboard-history-entry:hover .dashboard-history-action { color: var(--foreground); }
+.dashboard-history-loading { justify-content: flex-start; min-height: 95px; padding: 16px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface-raised); }
+.dashboard-history-expand { justify-self: center; }
+.dashboard-history-expand-icon { transition: transform 150ms ease; }
+.dashboard-history-expand-icon.is-expanded { transform: rotate(180deg); }
 .foundation-exercise-library { gap: 21px; }
 .foundation-exercise-library .page-heading { margin-bottom: 0; }
 .foundation-exercise-library .library-exercise-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -570,6 +604,8 @@ button { color: inherit; }
   .foundation-shell .topbar { justify-content: flex-start; }
   .foundation-shell .topbar-title { flex: 1; }
   .foundation-shell .page-content { padding: 20px clamp(15px, 3vw, 28px) 36px; }
+  .foundation-dashboard .dashboard-history-entry { grid-template-columns: 38px minmax(0, 1.2fr) minmax(160px, .9fr); }
+  .foundation-dashboard .dashboard-history-action { grid-column: 2 / 4; justify-self: start; }
 }
 @media (max-width: 680px) {
   .public-layout { padding-inline: 14px; }
@@ -613,6 +649,13 @@ button { color: inherit; }
   .foundation-dashboard .foundation-section-heading > svg { flex: 0 0 auto; }
   .foundation-dashboard .foundation-notes .ui-card > div:last-child { min-width: 0; overflow-wrap: anywhere; }
   .foundation-dashboard .dashboard-caption { flex-wrap: wrap; gap: 8px 16px; }
+  .foundation-dashboard .foundation-history-card { gap: 13px; padding: 13px; }
+  .dashboard-history-heading h2 { font-size: 18px; }
+  .foundation-dashboard .dashboard-history-entry { grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 10px 12px; padding: 12px; }
+  .dashboard-history-symbol { grid-column: 1; grid-row: 1; }
+  .dashboard-history-main { grid-column: 2; grid-row: 1; }
+  .dashboard-history-measurement { grid-column: 2; width: 100%; padding-top: 9px; border-top: 1px solid var(--border); }
+  .foundation-dashboard .dashboard-history-action { grid-column: 2; justify-self: start; margin-top: 1px; }
   .foundation-exercise-library .library-exercise-grid { grid-template-columns: 1fr; }
   .foundation-exercise-library .library-exercise-card-surface { min-height: 190px; padding: 17px; }
   .library-exercise-card-footer { align-items: flex-start; }
