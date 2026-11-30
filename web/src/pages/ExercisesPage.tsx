@@ -1,7 +1,22 @@
 import { ArrowUpRight } from 'lucide-react'
 import { ExerciseCard } from '../components/ExerciseCard'
+import { Card } from '../components/ui/Card'
+import { PageHeading } from '../components/layout/PageContainer'
 import { exercises } from '../data/exercises'
 
 export function ExercisesPage() {
-  return <div className="page-stack"><section className="page-intro"><span className="eyebrow">FOUR MOVEMENT PROTOCOLS</span><h2>Assessment library</h2><p>Select a protocol to prepare a video and review its configuration. Results come directly from the AthleteLens API.</p></section><div className="exercise-grid exercise-grid-large">{exercises.map((exercise, index) => <ExerciseCard key={exercise.key} exercise={exercise} index={index} />)}</div><div className="inline-note"><ArrowUpRight size={16} /><span>Each protocol has different measurement assumptions. Review the setup notes before recording.</span></div></div>
+  return <div className="page-stack foundation-exercise-library">
+    <PageHeading
+      eyebrow="FOUR MOVEMENT PROTOCOLS"
+      title="Assessment library"
+      description="Choose a movement assessment to prepare a video and review its recording setup. Results come directly from the assessment service."
+    />
+    <div className="exercise-grid exercise-grid-large library-exercise-grid" aria-label="Available assessments">
+      {exercises.map((exercise, index) => <ExerciseCard key={exercise.key} exercise={exercise} index={index} />)}
+    </div>
+    <Card className="library-guidance">
+      <ArrowUpRight size={16} aria-hidden="true" />
+      <p>Each protocol uses different measurements and recording assumptions. Review the setup notes before recording.</p>
+    </Card>
+  </div>
 }

@@ -4,18 +4,18 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { submitAssessment, AssessmentApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { VideoPicker } from '../components/VideoPicker'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { Input } from '../components/ui/Input'
+import { PageHeading } from '../components/layout/PageContainer'
+import { CURL_UP_SUBMISSION_CONFIG } from '../data/assessmentConfig'
 import { getExercise } from '../data/exercises'
+import { isSupportedVideoFile } from '../data/videoFiles'
 import { saveAssessment } from '../data/assessmentStore'
 
 type UploadState = 'idle' | 'selected' | 'uploading' | 'success' | 'failed'
 interface ImagePoint { x: number; y: number }
-
-const supportedSuffixes = new Set(['.avi', '.m4v', '.mkv', '.mov', '.mp4', '.webm'])
-
-function supportedVideo(file: File): boolean {
-  const suffix = file.name.toLowerCase().slice(file.name.lastIndexOf('.'))
-  return supportedSuffixes.has(suffix)
-}
 
 export function AssessmentPage() {
   const { exercise: exerciseKey } = useParams()
@@ -28,8 +28,6 @@ export function AssessmentPage() {
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 })
   const [points, setPoints] = useState<ImagePoint[]>([])
   const [knownLength, setKnownLength] = useState('')
-  const [extendedAngle, setExtendedAngle] = useState('')
-  const [flexedAngle, setFlexedAngle] = useState('')
   const [uploadState, setUploadState] = useState<UploadState>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -45,20 +43,24 @@ export function AssessmentPage() {
     return () => URL.revokeObjectURL(url)
   }, [file])
 
-  if (!exercise) return <section className="empty-state"><CircleAlert size={25} /><h2>Assessment not found</h2><p>Choose one of the available movement protocols.</p><Link to="/exercises" className="button button-secondary">Back to assessments</Link></section>
+  if (!exercise) return <section className="empty-state"><CircleAlert size={25} /><h2>Assessment not found</h2><p>Choose one of the available movement protocols.</p><Link to="/exercises" className="ui-button ui-button--secondary ui-button--md">Back to assessments</Link></section>
   const selectedExercise = exercise
+  const broad = selectedExercise.key === 'broad-jumps'
+  const curlup = selectedExercise.key === 'curlups'
+  const isUploading = uploadState === 'uploading'
 
   function selectFile(next: File | null) {
     setErrorMessage(null)
     setPoints([])
     setNaturalSize({ width: 0, height: 0 })
-    setFile(next)
-    setUploadState(next ? 'selected' : 'idle')
-    if (next && !supportedVideo(next)) {
+    if (next && !isSupportedVideoFile(next)) {
       setFile(null)
       setUploadState('failed')
       setErrorMessage('Choose an MP4, MOV, AVI, MKV, M4V, or WebM video file.')
+      return
     }
+    setFile(next)
+    setUploadState(next ? 'selected' : 'idle')
   }
 
   function selectCalibrationPoint(event: MouseEvent<HTMLVideoElement>) {
@@ -80,7 +82,7 @@ export function AssessmentPage() {
     video.pause()
     const x = Math.round(imageX)
     const y = Math.round(imageY)
-    setPoints((current) => current.length >= 2 ? [ { x, y } ] : [...current, { x, y }])
+    setPoints((current) => current.length >= 2 ? [{ x, y }] : [...current, { x, y }])
     setErrorMessage(null)
   }
 
@@ -95,15 +97,7 @@ export function AssessmentPage() {
 
     let config: Record<string, unknown> | undefined
     if (selectedExercise.key === 'curlups') {
-      const extended = Number(extendedAngle)
-      const flexed = Number(flexedAngle)
-      if (!extendedAngle || !flexedAngle || !Number.isFinite(extended) || !Number.isFinite(flexed)
-          || flexed < 0 || extended > 180 || flexed >= extended) {
-        setUploadState('failed')
-        setErrorMessage('Enter angle thresholds with 0 ≤ flexed angle < extended angle ≤ 180 degrees.')
-        return
-      }
-      config = { extended_angle_deg: extended, flexed_angle_deg: flexed }
+      config = { ...CURL_UP_SUBMISSION_CONFIG }
     }
 
     if (selectedExercise.key === 'broad-jumps' && (points.length > 0 || knownLength.trim())) {
@@ -164,46 +158,75 @@ export function AssessmentPage() {
     }
   }
 
-  const broad = selectedExercise.key === 'broad-jumps'
-  const curlup = selectedExercise.key === 'curlups'
-  const isUploading = uploadState === 'uploading'
+  return <div className="page-stack foundation-assessment-setup">
+    <Link to="/exercises" className="setup-back-link"><ArrowLeft size={15} /> Assessment library</Link>
+    <PageHeading
+      eyebrow={selectedExercise.focus}
+      title={selectedExercise.name}
+      description={selectedExercise.description}
+      actions={<Badge tone="warning">Preliminary protocol</Badge>}
+    />
 
-  return <div className="page-stack">
-    <Link to="/exercises" className="back-link"><ArrowLeft size={15} /> Assessment library</Link>
-    <section className="page-intro assessment-intro"><span className="eyebrow">{selectedExercise.focus}</span><h2>{selectedExercise.name}</h2><p>{selectedExercise.description}</p></section>
-    <form className="assessment-layout" onSubmit={handleSubmit}>
-      <div className="form-panel">
-        <div className="panel-heading"><div><span className="eyebrow">STEP 01</span><h3>Choose a video</h3></div><Video size={19} /></div>
-        <VideoPicker onFileSelected={selectFile} />
-        <div className="setup-tips"><div className="tip-heading"><Camera size={16} /> Recording checklist</div><p>Keep the athlete and relevant joints visible. Use a stable camera and good lighting, and record the complete movement.</p></div>
+    <form className="assessment-layout setup-layout" onSubmit={handleSubmit}>
+      <Card className="setup-main-card">
+        <div className="setup-section-heading">
+          <div><span className="page-eyebrow">VIDEO SUBMISSION</span><h2>Prepare your assessment</h2></div>
+          <Video size={19} aria-hidden="true" />
+        </div>
+        <VideoPicker file={file} onFileSelected={selectFile} disabled={isUploading} />
 
-        {curlup && <div className="config-placeholder"><span className="eyebrow">REQUIRED CONFIGURATION</span><p>The curl-up API requires included-angle thresholds. No standardized defaults are defined for this experimental protocol.</p><div className="field-row"><label>Extended angle (°)<input type="number" min="0" max="180" value={extendedAngle} onChange={(event) => setExtendedAngle(event.target.value)} placeholder="e.g. 115" required /></label><label>Flexed angle (°)<input type="number" min="0" max="180" value={flexedAngle} onChange={(event) => setFlexedAngle(event.target.value)} placeholder="e.g. 100" required /></label></div></div>}
+        <section className="setup-guidance" aria-labelledby="recording-guidance-title">
+          <div className="setup-guidance-icon"><Camera size={17} aria-hidden="true" /></div>
+          <div><h3 id="recording-guidance-title">Recording checklist</h3><p>Keep the athlete and relevant joints visible. Use a stable camera and good lighting, and record the complete movement.</p></div>
+        </section>
 
-        {broad && <div className="config-placeholder"><span className="eyebrow">OPTIONAL DISTANCE CALIBRATION</span><p>Place a known-length reference flat on the ground, parallel to the jump direction and close to the landing path. Click its two endpoints in the video.</p>
-          {previewUrl ? <div className="calibration-video-panel">
+        {curlup && <section className="setup-config-section" aria-labelledby="curlup-config-title">
+          <div className="setup-config-heading"><div><span className="page-eyebrow">CURL-UP PROTOCOL</span><h3 id="curlup-config-title">Assessment settings</h3></div><Badge tone="warning">Experimental</Badge></div>
+          <p>The existing AthleteLens experimental protocol settings are applied automatically for this assessment.</p>
+        </section>}
+
+        {broad && <section className="setup-config-section" aria-labelledby="broad-calibration-title">
+          <div className="setup-config-heading"><div><span className="page-eyebrow">BROAD-JUMP CONFIGURATION</span><h3 id="broad-calibration-title">Ground-reference calibration</h3></div><Badge>Optional</Badge></div>
+          <p>Place a known-length reference flat on the ground, parallel to the jump direction and near the landing path. Select its two endpoints in the video preview.</p>
+          {previewUrl ? <div className="calibration-video-panel setup-calibration-panel">
             <div className="calibration-frame" style={naturalSize.width && naturalSize.height ? { maxWidth: `${Math.min(920, 420 * naturalSize.width / naturalSize.height)}px` } : undefined}>
-              <video ref={videoRef} src={previewUrl} controls preload="metadata" onLoadedMetadata={(event) => setNaturalSize({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })} onClick={selectCalibrationPoint} />
+              <video ref={videoRef} src={previewUrl} controls preload="metadata" onLoadedMetadata={(event) => setNaturalSize({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })} onClick={selectCalibrationPoint} aria-label="Video preview for ground-reference calibration" />
               {naturalSize.width > 0 && <svg className="calibration-overlay" viewBox={`0 0 ${naturalSize.width} ${naturalSize.height}`} preserveAspectRatio="none" aria-hidden="true">
                 {points.length === 2 && <line x1={points[0].x} y1={points[0].y} x2={points[1].x} y2={points[1].y} />}
                 {points.map((point, index) => <g key={`${point.x}-${point.y}`}><circle cx={point.x} cy={point.y} r={Math.max(5, naturalSize.width / 100)} /><text x={point.x + 10} y={point.y - 10}> {index === 0 ? 'A' : 'B'} </text></g>)}
               </svg>}
             </div>
-            <div className="calibration-controls"><span>{naturalSize.width ? `Source frame ${naturalSize.width} × ${naturalSize.height}` : 'Loading video dimensions…'}</span><button type="button" className="text-button" onClick={() => setPoints([])}>Clear points</button></div>
+            <div className="calibration-controls"><span>{naturalSize.width ? `Source frame ${naturalSize.width} × ${naturalSize.height}` : 'Loading video dimensions…'}</span><Button type="button" variant="ghost" size="sm" onClick={() => setPoints([])}>Clear points</Button></div>
             <p className="point-count">{points.length === 0 ? 'Select point A, then point B.' : points.length === 1 ? `A selected at (${points[0].x}, ${points[0].y}) px · select point B.` : `A (${points[0].x}, ${points[0].y}) px · B (${points[1].x}, ${points[1].y}) px`}</p>
-          </div> : <div className="calibration-preview">Choose a video to mark the reference endpoints.</div>}
-          <label className="field-label"><Ruler size={15} /> Known distance between points (m)<input type="number" min="0.001" step="0.01" value={knownLength} onChange={(event) => setKnownLength(event.target.value)} placeholder="e.g. 2.00" /></label>
-          <small className="muted-copy">Calibration is local to the reference ground plane and does not correct perspective distortion. If omitted, the API returns pixel displacement only.</small>
-        </div>}
+          </div> : <div className="calibration-preview setup-calibration-empty">Choose a video to preview and mark the reference endpoints.</div>}
+          <label className="setup-field setup-reference-length" htmlFor="reference-length"><Ruler size={15} aria-hidden="true" /> Known distance between points <span>(meters)</span>
+            <Input id="reference-length" type="number" min="0.001" step="0.01" value={knownLength} onChange={(event) => setKnownLength(event.target.value)} placeholder="e.g. 2.00" disabled={isUploading} />
+          </label>
+          <p className="setup-calibration-note">Calibration applies to the reference ground plane and does not correct perspective distortion. If omitted, the API returns pixel displacement only.</p>
+        </section>}
 
-        {errorMessage && <div className="form-error" role="alert"><CircleAlert size={16} /><span>{errorMessage}</span></div>}
-        {uploadState === 'failed' && <button type="button" className="text-button retry-button" onClick={() => { setErrorMessage(null); setUploadState(file ? 'selected' : 'idle') }}>Dismiss error</button>}
-        <button className="button button-primary submit-placeholder" type="submit" disabled={isUploading || uploadState === 'success' || !file}>
+        {errorMessage && <div className="setup-error" role="alert"><CircleAlert size={17} aria-hidden="true" /><span>{errorMessage}</span></div>}
+        {uploadState === 'failed' && <Button type="button" variant="ghost" size="sm" className="setup-dismiss-error" onClick={() => { setErrorMessage(null); setUploadState(file ? 'selected' : 'idle') }}>Dismiss error</Button>}
+        <Button className="setup-submit-button" type="submit" disabled={isUploading || uploadState === 'success' || !file}>
           <span>{isUploading ? 'Uploading and processing…' : uploadState === 'success' ? 'Assessment complete' : file ? 'Submit assessment' : 'Choose a video to continue'}</span>
-          {isUploading ? <LoaderCircle className="spin-icon" size={16} /> : <ArrowRight size={16} />}
-        </button>
-        {isUploading && <p className="processing-note">The video is being analyzed by the pose pipeline. Keep this page open until processing finishes.</p>}
-      </div>
-      <aside className="assessment-side"><div className="side-panel"><div className="side-panel-icon">{selectedExercise.icon}</div><span className="eyebrow">PROTOCOL OVERVIEW</span><h3>{selectedExercise.shortName}</h3><p>{selectedExercise.description}</p><div className="protocol-row"><span>Endpoint</span><code>POST {selectedExercise.endpoint}</code></div><div className="protocol-row"><span>Configuration</span><span>{curlup ? 'Required thresholds' : broad ? 'Optional calibration' : 'Server defaults'}</span></div></div><div className="notice-card"><CircleAlert size={17} /><p>Assessment outputs are experimental and have not been scientifically validated.</p></div></aside>
+          {isUploading ? <LoaderCircle className="spin-icon" size={16} aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}
+        </Button>
+        {isUploading && <p className="setup-processing-note" role="status">The video is being analyzed by the pose pipeline. Keep this page open until processing finishes.</p>}
+      </Card>
+
+      <aside className="setup-context-column" aria-label="Protocol information">
+        <Card className="setup-context-card">
+          <div className="setup-context-icon" aria-hidden="true">{selectedExercise.icon}</div>
+          <span className="page-eyebrow">PROTOCOL OVERVIEW</span>
+          <h2>{selectedExercise.shortName}</h2>
+          <p>{selectedExercise.description}</p>
+          <dl className="setup-protocol-details">
+            <div><dt>Measurement focus</dt><dd>{selectedExercise.focus}</dd></div>
+            <div><dt>Configuration</dt><dd>{curlup ? 'Experimental settings applied automatically' : broad ? 'Ground calibration optional' : 'Server defaults'}</dd></div>
+          </dl>
+        </Card>
+        <Card className="setup-prototype-note"><CircleAlert size={17} aria-hidden="true" /><p>Assessment output is experimental and has not been scientifically validated.</p></Card>
+      </aside>
     </form>
   </div>
 }

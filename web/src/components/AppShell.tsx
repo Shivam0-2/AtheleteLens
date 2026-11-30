@@ -31,7 +31,7 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
     }
   }
 
-  const isFoundationScreen = admin || location.pathname === '/dashboard' || location.pathname === '/profile'
+  const isFoundationScreen = admin || location.pathname === '/dashboard' || location.pathname === '/profile' || location.pathname === '/exercises' || location.pathname.startsWith('/assessments/') || location.pathname.startsWith('/results')
   const crumb = admin ? location.pathname.startsWith('/admin/athletes') ? 'Athletes' : location.pathname.startsWith('/admin/assessments') ? 'Assessments' : location.pathname === '/admin/diagnostics' ? 'Diagnostics' : 'Overview' : location.pathname === '/dashboard' ? 'Overview' : location.pathname === '/profile' ? 'Profile' : location.pathname.startsWith('/results') ? 'Results' : location.pathname.startsWith('/assessments') ? 'Assessment' : 'Assessments'
   return (
     <div className={`app-layout foundation-shell ${admin ? 'admin-layout' : 'athlete-layout'}`}>

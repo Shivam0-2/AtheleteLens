@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API_ENDPOINTS } from './config'
 import { AssessmentApiError, getAdminAssessments, getAdminAthletes, getAdminOverview, submitAssessment } from './client'
+import { CURL_UP_SUBMISSION_CONFIG } from '../data/assessmentConfig'
 
 function protocolResponse(exerciseType = 'curl_up') {
   return {
@@ -39,7 +40,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('assessment API client', () => {
   it.each([
     ['pushups', API_ENDPOINTS.assessments.pushups, pushupResponse(), undefined],
-    ['curlups', API_ENDPOINTS.assessments.curlups, protocolResponse('curl_up'), { extended_angle_deg: 115, flexed_angle_deg: 100 }],
+    ['curlups', API_ENDPOINTS.assessments.curlups, protocolResponse('curl_up'), CURL_UP_SUBMISSION_CONFIG],
     ['vertical-jumps', API_ENDPOINTS.assessments.verticalJumps, protocolResponse('vertical_jump'), undefined],
     ['broad-jumps', API_ENDPOINTS.assessments.broadJumps, protocolResponse('standing_broad_jump'), undefined],
   ] as const)('posts video to %s with the matching response contract', async (exercise, endpoint, body, config) => {
@@ -68,7 +69,7 @@ describe('assessment API client', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(protocolResponse('curl_up')), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(protocolResponse('standing_broad_jump')), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    const curlConfig = { extended_angle_deg: 115, flexed_angle_deg: 100 }
+    const curlConfig = CURL_UP_SUBMISSION_CONFIG
     const broadConfig = {
       reference_endpoint_a_x_px: 12, reference_endpoint_a_y_px: 200,
       reference_endpoint_b_x_px: 212, reference_endpoint_b_y_px: 200,
@@ -81,6 +82,7 @@ describe('assessment API client', () => {
     const curlForm = fetchMock.mock.calls[0][1]?.body as FormData
     const broadForm = fetchMock.mock.calls[1][1]?.body as FormData
     expect(JSON.parse(String(curlForm.get('config_json')))).toEqual(curlConfig)
+    expect(JSON.parse(String(curlForm.get('config_json')))).toEqual({ extended_angle_deg: 115, flexed_angle_deg: 100 })
     expect(JSON.parse(String(broadForm.get('config_json')))).toEqual(broadConfig)
   })
 
@@ -113,6 +115,17 @@ describe('assessment API client', () => {
     expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined()
     expect(fetchMock.mock.calls[1][1]?.headers).toBeUndefined()
     expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('retrieves an individual persisted assessment using the authenticated API client', async () => {
+    const assessmentId = 'b'.repeat(32)
+    const record = { assessment_id: assessmentId, submitted_at: '2026-11-30T10:00:00Z', exercise_type: 'push_up', response: pushupResponse() }
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(record), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { getAssessmentRecord } = await import('./client')
+
+    await expect(getAssessmentRecord(assessmentId)).resolves.toEqual(record)
+    expect(fetchMock).toHaveBeenCalledWith(`${API_ENDPOINTS.assessments.history}/${assessmentId}`, expect.objectContaining({ credentials: 'include' }))
   })
 
   it('times out stalled history requests with a message that assessment uploads remain available', async () => {
