@@ -19,6 +19,7 @@ import { AuthPage } from './pages/AuthPages'
 import { DashboardPage } from './pages/DashboardPage'
 import { ExercisesPage } from './pages/ExercisesPage'
 import { ResultsPage } from './pages/ResultsPage'
+import { CoachPage } from './pages/CoachPage'
 
 function AthleteProfileGate() {
   const [completion, setCompletion] = useState<Awaited<ReturnType<typeof getAthleteProfileCompletion>> | null>(null)
@@ -71,6 +72,7 @@ function AppRoutes() {
           <Route path="/assessments/:exercise" element={<AssessmentPage />} />
           <Route path="/results" element={<ResultsPage />} />
           <Route path="/results/:recordId" element={<ResultsPage />} />
+          <Route path="/coach" element={<CoachPage />} />
         </Route>
       </Route>
       <Route element={<AppShell />}><Route path="/profile" element={<AthleteProfilePage />} /></Route>

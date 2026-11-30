@@ -6,4 +6,5 @@ storage/assessments.sqlite3-shm
 storage/assessments.sqlite3-wal
 storage/models/*.task
 .env.example
+!.env.example
 athletelens.db

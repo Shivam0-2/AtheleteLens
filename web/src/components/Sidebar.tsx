@@ -1,4 +1,4 @@
-import { Activity, ArrowUpRight, ClipboardList, Dumbbell, Gauge, LayoutDashboard, Settings2, ShieldCheck, Users } from 'lucide-react'
+import { Activity, ArrowUpRight, ClipboardList, Dumbbell, Gauge, Info, LayoutDashboard, Settings2, ShieldCheck, Users } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 interface SidebarProps { admin?: boolean; open?: boolean; onNavigate?: () => void }
@@ -16,6 +16,7 @@ export function Sidebar({ admin = false, open = false, onNavigate }: SidebarProp
         { to: '/profile', label: 'Profile', icon: Users },
         { to: '/exercises', label: 'Assessments', icon: Dumbbell },
         { to: '/results', label: 'Latest results', icon: ClipboardList },
+        { to: '/coach', label: 'AI Coach', icon: Info },
       ]
 
   return (

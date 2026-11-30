@@ -130,6 +130,31 @@ export interface AssessmentRecord {
   annotated_video_url: string | null
 }
 
+export interface CoachMessage {
+  message_id: string
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}
+
+export interface CoachConversationSummary {
+  conversation_id: string
+  title: string
+  assessment_id: string | null
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
+export interface CoachConversation extends CoachConversationSummary {
+  messages: CoachMessage[]
+}
+
+export interface CoachMessageSubmission {
+  user_message: CoachMessage
+  assistant_message: CoachMessage
+}
+
 export interface AdminAthlete {
   athlete_id: string
   email: string

@@ -19,6 +19,7 @@ DEFAULT_ANNOTATED_VIDEO_DIR = REPOSITORY_ROOT / "backend" / "storage" / "annotat
 DEFAULT_ASSESSMENT_DATABASE_PATH = REPOSITORY_ROOT / "backend" / "storage" / "assessments.sqlite3"
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,13 @@ class Settings:
     session_cookie_secure: bool = True
     session_cookie_httponly: bool = True
     session_cookie_samesite: str = "lax"
+    groq_api_key: str | None = None
+    groq_model: str = DEFAULT_GROQ_MODEL
+    groq_timeout_seconds: int = 45
+    groq_max_completion_tokens: int = 1200
+    coach_max_message_length: int = 4000
+    coach_context_assessment_limit: int = 10
+    coach_provider_history_messages: int = 20
 
 
 def _positive_int(name: str, default: int) -> int:
@@ -150,4 +158,11 @@ def get_settings() -> Settings:
         session_cookie_secure=cookie_secure,
         session_cookie_httponly=cookie_httponly,
         session_cookie_samesite=cookie_samesite,
+        groq_api_key=(os.getenv("GROQ_API_KEY", "").strip() or None),
+        groq_model=os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL,
+        groq_timeout_seconds=_positive_int("GROQ_TIMEOUT_SECONDS", 45),
+        groq_max_completion_tokens=_positive_int("GROQ_MAX_COMPLETION_TOKENS", 1200),
+        coach_max_message_length=_positive_int("ATHLETELENS_COACH_MAX_MESSAGE_LENGTH", 4000),
+        coach_context_assessment_limit=_positive_int("ATHLETELENS_COACH_CONTEXT_ASSESSMENTS", 10),
+        coach_provider_history_messages=_positive_int("ATHLETELENS_COACH_PROVIDER_HISTORY_MESSAGES", 20),
     )

@@ -158,11 +158,11 @@ describe('video, persisted details, and future coach context', () => {
     expect(html).toContain('Loading the saved assessment…')
   })
 
-  it('reserves a contextual AI Coach entry without producing chat or responses', () => {
-    const html = render(pushUpResponse)
+  it('links to the AI Coach with only the saved assessment ID as context', () => {
+    const html = render(pushUpResponse, '/results', 'a'.repeat(32))
     expect(html).toContain('Ask AI Coach about this assessment')
-    expect(html).toContain('disabled')
-    expect(html).toContain('No AI response is generated here')
+    expect(html).toContain(`/coach?assessment_id=${'a'.repeat(32)}`)
+    expect(html).toContain('verifying it belongs to your account')
   })
 })
 

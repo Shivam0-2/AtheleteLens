@@ -11,6 +11,7 @@ const titles: Record<string, { title: string; eyebrow?: string }> = {
   '/profile': { title: 'Your athlete profile' },
   '/exercises': { title: 'Assessment library' },
   '/results': { title: 'Assessment results' },
+  '/coach': { title: 'AI Coach' },
 }
 
 export function AppShell({ admin = false }: { admin?: boolean }) {
@@ -31,8 +32,8 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
     }
   }
 
-  const isFoundationScreen = admin || location.pathname === '/dashboard' || location.pathname === '/profile' || location.pathname === '/exercises' || location.pathname.startsWith('/assessments/') || location.pathname.startsWith('/results')
-  const crumb = admin ? location.pathname.startsWith('/admin/athletes') ? 'Athletes' : location.pathname.startsWith('/admin/assessments') ? 'Assessments' : location.pathname === '/admin/diagnostics' ? 'Diagnostics' : 'Overview' : location.pathname === '/dashboard' ? 'Overview' : location.pathname === '/profile' ? 'Profile' : location.pathname.startsWith('/results') ? 'Results' : location.pathname.startsWith('/assessments') ? 'Assessment' : 'Assessments'
+  const isFoundationScreen = admin || location.pathname === '/dashboard' || location.pathname === '/profile' || location.pathname === '/exercises' || location.pathname === '/coach' || location.pathname.startsWith('/assessments/') || location.pathname.startsWith('/results')
+  const crumb = admin ? location.pathname.startsWith('/admin/athletes') ? 'Athletes' : location.pathname.startsWith('/admin/assessments') ? 'Assessments' : location.pathname === '/admin/diagnostics' ? 'Diagnostics' : 'Overview' : location.pathname === '/dashboard' ? 'Overview' : location.pathname === '/profile' ? 'Profile' : location.pathname === '/coach' ? 'AI Coach' : location.pathname.startsWith('/results') ? 'Results' : location.pathname.startsWith('/assessments') ? 'Assessment' : 'Assessments'
   return (
     <div className={`app-layout foundation-shell ${admin ? 'admin-layout' : 'athlete-layout'}`}>
       <Sidebar admin={admin} open={menuOpen} onNavigate={() => setMenuOpen(false)} />

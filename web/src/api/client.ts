@@ -2,7 +2,8 @@ import { API_ENDPOINTS } from './config'
 import type {
   AdminAssessmentDetail, AdminAssessmentItem, AdminAthlete, AdminAthleteDetail,
   AdminOverview, AdminPage, AssessmentRecord, AssessmentResponse, AthleteProfile,
-  AthleteProfileCompletion, AthleteProfileUpdate, ExerciseKey,
+  AthleteProfileCompletion, AthleteProfileUpdate, CoachConversation, CoachConversationSummary,
+  CoachMessage, CoachMessageSubmission, ExerciseKey,
 } from '../types'
 
 export interface AuthUser {
@@ -243,6 +244,65 @@ export async function updateAthleteProfile(profile: AthleteProfileUpdate): Promi
   const payload = await readJson<unknown>(response, 'The athlete profile service returned invalid JSON.')
   if (!isAthleteProfile(payload)) throw new ApiError('The saved profile response did not match the expected API schema.', response.status, payload)
   return payload
+}
+
+function isCoachMessage(value: unknown): value is CoachMessage {
+  return isRecord(value)
+    && typeof value.message_id === 'string'
+    && (value.role === 'user' || value.role === 'assistant')
+    && typeof value.content === 'string'
+    && typeof value.created_at === 'string'
+}
+
+function isCoachConversationSummary(value: unknown): value is CoachConversationSummary {
+  return isRecord(value)
+    && typeof value.conversation_id === 'string'
+    && typeof value.title === 'string'
+    && (typeof value.assessment_id === 'string' || value.assessment_id === null)
+    && typeof value.created_at === 'string'
+    && typeof value.updated_at === 'string'
+    && isNumber(value.message_count)
+}
+
+function isCoachConversation(value: unknown): value is CoachConversation {
+  if (!isRecord(value) || !isCoachConversationSummary(value)) return false
+  const messages = value.messages
+  return Array.isArray(messages) && messages.every(isCoachMessage)
+}
+
+export async function getCoachConversations(): Promise<CoachConversationSummary[]> {
+  const response = await apiRequest(API_ENDPOINTS.coach.conversations)
+  const payload = await readJson<unknown>(response, 'The AI Coach conversation list was invalid.')
+  if (!Array.isArray(payload) || !payload.every(isCoachConversationSummary)) {
+    throw new ApiError('The AI Coach conversation list did not match the expected response.')
+  }
+  return payload
+}
+
+export async function getCoachConversation(conversationId: string): Promise<CoachConversation> {
+  const response = await apiRequest(`${API_ENDPOINTS.coach.conversations}/${encodeURIComponent(conversationId)}`)
+  const payload = await readJson<unknown>(response, 'The AI Coach conversation response was invalid.')
+  if (!isCoachConversation(payload)) throw new ApiError('The AI Coach conversation did not match the expected response.')
+  return payload
+}
+
+export async function startCoachConversation(assessmentId?: string | null): Promise<CoachConversation> {
+  const response = await apiRequest(API_ENDPOINTS.coach.conversations, jsonRequest({ assessment_id: assessmentId ?? null }))
+  const payload = await readJson<unknown>(response, 'The AI Coach conversation response was invalid.')
+  if (!isCoachConversation(payload)) throw new ApiError('The AI Coach conversation did not match the expected response.')
+  return payload
+}
+
+export async function sendCoachMessage(conversationId: string, content: string): Promise<CoachMessageSubmission> {
+  const response = await apiRequest(
+    `${API_ENDPOINTS.coach.conversations}/${encodeURIComponent(conversationId)}/messages`,
+    jsonRequest({ content }),
+  )
+  const payload = await readJson<unknown>(response, 'The AI Coach message response was invalid.')
+  if (!isRecord(payload) || !isCoachMessage(payload.user_message) || !isCoachMessage(payload.assistant_message)) {
+    throw new ApiError('The AI Coach message did not match the expected response.')
+  }
+  return payload as unknown as CoachMessageSubmission
 }
 
 /** Upload one video and optional exercise configuration to its existing API route. */

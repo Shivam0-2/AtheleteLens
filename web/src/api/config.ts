@@ -39,4 +39,7 @@ export const API_ENDPOINTS = {
     history: `${API_BASE_URL}/v1/assessments/history`,
     adminHistory: `${API_BASE_URL}/v1/assessments/history/admin`,
   },
+  coach: {
+    conversations: `${API_BASE_URL}/v1/coach/conversations`,
+  },
 } as const

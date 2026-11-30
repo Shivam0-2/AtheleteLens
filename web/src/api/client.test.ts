@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API_ENDPOINTS } from './config'
-import { AssessmentApiError, getAdminAssessments, getAdminAthletes, getAdminOverview, submitAssessment } from './client'
+import { AssessmentApiError, getAdminAssessments, getAdminAthletes, getAdminOverview, getCoachConversations, sendCoachMessage, startCoachConversation, submitAssessment } from './client'
 import { CURL_UP_SUBMISSION_CONFIG } from '../data/assessmentConfig'
 
 function protocolResponse(exerciseType = 'curl_up') {
@@ -157,5 +157,40 @@ describe('assessment API client', () => {
       `${API_ENDPOINTS.admin.assessments}?page=2&page_size=10&exercise_type=push_up&search=Avery&sort=oldest`,
     ])
     for (const [, init] of fetchMock.mock.calls) expect(init?.credentials).toBe('include')
+  })
+})
+
+describe('AI Coach API client', () => {
+  const conversation = {
+    conversation_id: 'a'.repeat(32), title: 'New conversation', assessment_id: null,
+    created_at: '2026-11-30T10:00:00Z', updated_at: '2026-11-30T10:00:00Z', message_count: 0, messages: [],
+  }
+
+  it('loads persisted conversation lists with cookie credentials and validates the response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([conversation]), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(getCoachConversations()).resolves.toHaveLength(1)
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'include' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify([{ title: 'malformed' }]), { status: 200 })))
+    await expect(getCoachConversations()).rejects.toThrow('did not match the expected response')
+  })
+
+  it('starts a contextual conversation with only the persisted assessment identifier', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...conversation, assessment_id: 'b'.repeat(32) }), { status: 201 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await startCoachConversation('b'.repeat(32))
+    const init = fetchMock.mock.calls[0][1] as RequestInit
+    expect(init.credentials).toBe('include')
+    expect(JSON.parse(String(init.body))).toEqual({ assessment_id: 'b'.repeat(32) })
+  })
+
+  it('sends messages using authenticated JSON requests and reports backend errors', async () => {
+    const message = { message_id: 'c'.repeat(32), role: 'assistant', content: 'General guidance.', created_at: '2026-11-30T10:00:00Z' }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user_message: { ...message, role: 'user' }, assistant_message: message }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'AI Coach is busy.' }), { status: 429 })))
+    const response = await sendCoachMessage('a'.repeat(32), 'Hello')
+    expect(response.assistant_message.content).toBe('General guidance.')
+    await expect(sendCoachMessage('a'.repeat(32), 'Hello')).rejects.toThrow('AI Coach is busy.')
   })
 })
