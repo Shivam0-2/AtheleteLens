@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+        libegl1 libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -33,7 +33,7 @@ WORKDIR /app/backend
 RUN python -m pip install --upgrade pip \
     && python -m pip install -r requirements.txt \
     && python -m pip check \
-    && python -c "import cv2, mediapipe, numpy; from mediapipe.tasks.python import vision; print('cv2', cv2.__version__, 'mediapipe', mediapipe.__version__, 'numpy', numpy.__version__, 'PoseLandmarker', hasattr(vision, 'PoseLandmarker'))"
+    && python -c "import ctypes; ctypes.CDLL('libEGL.so.1'); import cv2, mediapipe, numpy; from mediapipe.tasks.python import vision; options=vision.PoseLandmarkerOptions(base_options=mediapipe.tasks.BaseOptions(model_asset_path='/app/ai_engine/models/pose_landmarker_lite.task'), running_mode=vision.RunningMode.VIDEO); landmarker=vision.PoseLandmarker.create_from_options(options); landmarker.close(); print('cv2', cv2.__version__, 'mediapipe', mediapipe.__version__, 'numpy', numpy.__version__, 'libEGL loaded; PoseLandmarker initialized')"
 
 RUN groupadd --system --gid 10001 athletelens \
     && useradd --system --uid 10001 --gid athletelens --home-dir /app athletelens \
