@@ -20,6 +20,9 @@ WORKDIR /app
 COPY ai_engine/pyproject.toml ai_engine/requirements.txt ./ai_engine/
 COPY ai_engine/athletelens_ai ./ai_engine/athletelens_ai
 COPY backend/requirements.txt ./backend/requirements.txt
+COPY backend/app ./backend/app
+COPY backend/alembic.ini ./backend/alembic.ini
+COPY backend/migrations ./backend/migrations
 
 # The task model is public, pinned by URL and SHA-256, and intentionally kept
 # out of Git. Download it into the image so Railway does not need a model volume.
@@ -39,9 +42,9 @@ RUN groupadd --system --gid 10001 athletelens \
 
 USER 10001:10001
 
-EXPOSE 8000
+EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
-    CMD-SHELL python -c 'import os; from urllib.request import urlopen; urlopen("http://127.0.0.1:" + os.getenv("PORT", "8000") + "/health", timeout=3).read()' || exit 1
+    CMD-SHELL python -c 'import os; from urllib.request import urlopen; urlopen("http://127.0.0.1:" + os.getenv("PORT", "8080") + "/health", timeout=3).read()' || exit 1
 
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8080}\""]

@@ -11,5 +11,10 @@ web/.env*
 ai_engine/videos
 ai_engine/experimental_outputs
 ai_engine/models/*.task
-backend/storage/annotated_videos
-backend/storage/assessments.sqlite3*
+backend/storage/
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.mp4
+**/uploads/
+**/user_uploads/
