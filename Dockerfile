@@ -48,4 +48,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
     CMD python -c 'import os; from urllib.request import urlopen; urlopen("http://127.0.0.1:" + os.getenv("PORT", "8080") + "/health", timeout=3).read()' || exit 1
 
-CMD ["sh", "-c", "python /app/docker/verify_mediapipe.py && exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8080}\""]
+CMD ["sh", "-c", "python -m alembic upgrade head && python /app/docker/verify_mediapipe.py && exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8080}\""]
