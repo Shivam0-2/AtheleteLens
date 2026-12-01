@@ -18,6 +18,7 @@ DEFAULT_MAX_UPLOAD_SIZE_BYTES = 100 * 1024 * 1024
 DEFAULT_ANNOTATED_VIDEO_DIR = REPOSITORY_ROOT / "backend" / "storage" / "annotated_videos"
 DEFAULT_ASSESSMENT_DATABASE_PATH = REPOSITORY_ROOT / "backend" / "storage" / "assessments.sqlite3"
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+PRODUCTION_FRONTEND_ORIGIN = "https://atheletelens-web.vercel.app"
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 
@@ -98,11 +99,14 @@ def get_settings() -> Settings:
         "ATHLETELENS_ANNOTATED_VIDEO_DIR", str(DEFAULT_ANNOTATED_VIDEO_DIR)
     )).expanduser()
     raw_origins = os.getenv("ATHLETELENS_CORS_ORIGINS")
-    origins = tuple(dict.fromkeys(
+    configured_origins = tuple(dict.fromkeys(
         origin.strip().rstrip("/")
         for origin in raw_origins.split(",")
         if origin.strip()
     )) if raw_origins is not None else DEFAULT_CORS_ORIGINS
+    # Keep the deployed frontend available even when the environment variable
+    # is set only to local/LAN origins. This is an exact origin, not a wildcard.
+    origins = tuple(dict.fromkeys((*configured_origins, PRODUCTION_FRONTEND_ORIGIN)))
     for origin in origins:
         parsed = urlsplit(origin)
         invalid_port = False
